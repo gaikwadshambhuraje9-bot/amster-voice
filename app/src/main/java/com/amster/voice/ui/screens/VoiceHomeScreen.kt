@@ -580,36 +580,38 @@ private fun GeminiWelcomeHero(
         Spacer(Modifier.height(8.dp))
         Text(
             text = buildString {
-                if (webSearchEnabled) append("Online Search ON · ")
-                append(if (wakeWordEnabled) "Wake word listening" else "Mic off until you call")
+                if (!hasApiKey) append("Free Built-In Mode (no key needed) · ")
+                else if (webSearchEnabled) append("Gemini Search ON · ")
+                append(if (wakeWordEnabled) "Wake word ON" else "Mic off until you call")
             },
             color = AmsterColors.TextMuted,
             fontSize = 12.sp
         )
 
         if (!hasApiKey) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(GeminiBlue.copy(alpha = 0.14f))
-                    .border(1.dp, GeminiBlue.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                    .background(AmsterColors.Emerald.copy(alpha = 0.10f))
+                    .border(1.dp, AmsterColors.Emerald.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                     .clickable { onOpenSettings() }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Add your free Gemini API key in Settings to activate search & live voice.",
-                    color = AmsterColors.TextPrimary,
-                    fontSize = 12.sp,
+                    text = "Ready to use right now — no API key required! Optional: add a Gemini key in Settings for Gemini Live voice & camera vision.",
+                    color = AmsterColors.TextSecondary,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
                     imageVector = Icons.Rounded.Settings,
                     contentDescription = null,
-                    tint = GeminiBlue,
+                    tint = AmsterColors.Emerald,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -626,27 +628,27 @@ private fun GeminiWelcomeHero(
         ) {
             SuggestionCard(
                 icon = Icons.Rounded.Language,
-                text = "What are today's top world news headlines?",
-                onClick = { onPromptClick("What are today's top world news headlines?") }
-            )
-            SuggestionCard(
-                icon = Icons.Rounded.GraphicEq,
-                text = "Start live voice conversation",
-                onClick = { onPromptClick("LIVE:") }
-            )
-            SuggestionCard(
-                icon = Icons.Rounded.Timer,
-                text = "Set a 5 minute timer",
-                onClick = { onPromptClick("LIVE:") }
-            )
-            SuggestionCard(
-                icon = Icons.Rounded.FlashlightOn,
-                text = "Turn on flashlight",
-                onClick = { onPromptClick("LIVE:") }
+                text = "Who is Albert Einstein?",
+                onClick = { onPromptClick("Who is Albert Einstein?") }
             )
             SuggestionCard(
                 icon = Icons.Rounded.BatteryChargingFull,
                 text = "Check my battery & phone status",
+                onClick = { onPromptClick("Check my battery status") }
+            )
+            SuggestionCard(
+                icon = Icons.Rounded.Timer,
+                text = "Set a 5 minute timer",
+                onClick = { onPromptClick("Set a 5 minute timer") }
+            )
+            SuggestionCard(
+                icon = Icons.Rounded.FlashlightOn,
+                text = "Turn on flashlight",
+                onClick = { onPromptClick("Turn on flashlight") }
+            )
+            SuggestionCard(
+                icon = Icons.Rounded.GraphicEq,
+                text = "Talk to Amster",
                 onClick = { onPromptClick("LIVE:") }
             )
         }

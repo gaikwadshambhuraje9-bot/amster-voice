@@ -28,25 +28,23 @@ A Gemini-inspired native Android voice assistant built with **Kotlin + Jetpack C
 
 ## Install on Your Phone
 
-### Option A — Download Built APK from GitHub Actions
-1. Open the **Actions** tab in this repository.
-2. Click the latest green **Build Android APK** run.
-3. Download **`amster-voice-debug-apk`**, unzip it, and install `app-debug.apk` on your Android phone (Android 7.0+).
+### Option A — Direct APK Download (Recommended)
+1. Go to the **[Releases](https://github.com/gaikwadshambhuraje9-bot/amster-voice/releases/latest)** page.
+2. Download **`Amster-Voice-v1.3.0.apk`** and tap it to install (Android 7.0+).
+3. Open **Amster** — it works **immediately with NO API key required!**
 
 ### Option B — Build in Android Studio
 1. Open **Android Studio** (Ladybug / 2024.2 or newer).
 2. Click **Open** and select the cloned `amster-voice` folder.
 3. Wait for Gradle Sync (JDK 17), plug in your phone with **USB Debugging** enabled, and click **Run ▶**.
 
-## Setup
+## Two Modes
 
-1. Create a Gemini API key in **Google AI Studio**: `https://aistudio.google.com/apikey`
-2. Open **Amster → ⚙ Settings**:
-   - Paste your API key (encrypted on-device).
-   - Choose your **Live Model** (default `gemini-4-live`; presets for `gemini-live-1`, `gemini-3.8-live`, and `gemini-2.5-flash-native-audio-preview-09-2025`).
-   - Customize **Assistant Name**, **Voice Preset**, and **Personality**.
-   - Tap **Set as Default Phone Assistant** if you want Gemini-style corner-swipe / power-button launch.
-3. Tap **Save**, then tap the glowing orb and start talking!
+1. **Built-In Free Mode (Default — Zero API Key Needed!)**
+   - Works out of the box with voice input (Android `SpeechRecognizer`), spoken replies (`TextToSpeech`), **all safe phone controls**, memory, calculator, and **free live web answers** (DuckDuckGo Instant Answer + Wikipedia REST API with clickable source links).
+2. **Gemini Live Upgrade (Optional)**
+   - Paste your own free Google AI Studio key (`https://aistudio.google.com/apikey`) in **⚙ Settings** to unlock full bidirectional **Gemini Live** voice, **Google Search grounding**, and **live Camera Vision**.
+   - *(No API keys are bundled in this public app for security.)*
 
 ### Example Voice Commands
 - *"Open YouTube"* / *"Open Spotify"*

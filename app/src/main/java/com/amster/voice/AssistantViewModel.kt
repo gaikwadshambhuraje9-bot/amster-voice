@@ -9,6 +9,7 @@ import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.amster.voice.audio.AudioStreamEngine
+import com.amster.voice.audio.LocalSpeechEngine
 import com.amster.voice.audio.WakeWordListener
 import com.amster.voice.camera.ImageEncoder
 import com.amster.voice.data.AppSettings
@@ -26,6 +27,7 @@ import com.amster.voice.network.GeminiLiveListener
 import com.amster.voice.network.GeminiSearchClient
 import com.amster.voice.network.PcBridgeClient
 import com.amster.voice.network.ToolFunctionCall
+import com.amster.voice.network.ZeroKeyAssistantEngine
 import com.amster.voice.system.PhoneActionExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -43,6 +45,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     private val pcBridge = PcBridgeClient()
     private val searchClient = GeminiSearchClient()
     private val phoneActions = PhoneActionExecutor(application)
+    private val zeroKeyEngine = ZeroKeyAssistantEngine(phoneActions)
 
     val settings: StateFlow<AppSettings> = settingsStore.settings
     val conversations: StateFlow<List<Conversation>> = store.conversations
@@ -83,6 +86,42 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 )
             }
+        }
+    )
+
+    private val localSpeech: LocalSpeechEngine = LocalSpeechEngine(
+        context = application,
+        onPartialText = { partial ->
+            _uiState.update { it.copy(userCaption = partial, phase = LivePhase.LISTENING) }
+        },
+        onFinalText = { spoken ->
+            handleZeroKeyQuery(spoken, speakReply = true)
+        },
+        onLevel = { lvl ->
+            _uiState.update { it.copy(inputLevel = it.inputLevel * 0.4f + lvl * 0.6f) }
+        },
+        onSpeakingChanged = { speaking ->
+            _uiState.update {
+                if (settings.value.apiKey.isNotBlank()) it
+                else it.copy(
+                    phase = if (speaking) LivePhase.SPEAKING else LivePhase.DISCONNECTED,
+                    outputLevel = if (speaking) 0.6f else 0f,
+                    statusHint = if (speaking) "${settings.value.assistantName} is speaking…" else "Tap the orb to talk again"
+                )
+            }
+            if (!speaking && settings.value.apiKey.isBlank()) {
+                syncWakeWordState()
+            }
+        },
+        onError = { msg ->
+            _uiState.update {
+                it.copy(
+                    phase = LivePhase.DISCONNECTED,
+                    inputLevel = 0f,
+                    statusHint = if (msg.isNotBlank()) msg else "Tap the orb to talk again"
+                )
+            }
+            syncWakeWordState()
         }
     )
 
@@ -276,19 +315,32 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun startLiveSession(initialText: String? = null, initialImage: ByteArray? = null) {
         val cfg = settings.value
+        wakeListener.stop()
+
+        // Zero-Key Built-In Free Mode: works immediately with NO Gemini API key!
         if (cfg.apiKey.isBlank()) {
             _uiState.update {
                 it.copy(
-                    phase = LivePhase.ERROR,
                     isLiveOverlayOpen = true,
-                    statusHint = "API key needed",
-                    errorMessage = "Add your Google AI Studio Gemini API key in Settings first."
+                    errorMessage = null,
+                    userCaption = initialText ?: "",
+                    assistantCaption = ""
                 )
+            }
+            if (!initialText.isNullOrBlank()) {
+                handleZeroKeyQuery(initialText, speakReply = true)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        phase = LivePhase.LISTENING,
+                        statusHint = "Listening… speak naturally (Free Mode)"
+                    )
+                }
+                localSpeech.startListeningOnce()
             }
             return
         }
 
-        wakeListener.stop()
         pendingTextAfterConnect = initialText?.let { it to initialImage }
         _uiState.update {
             it.copy(
@@ -308,8 +360,48 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
+    private fun handleZeroKeyQuery(rawText: String, speakReply: Boolean) {
+        val prompt = rawText.trim()
+        if (prompt.isEmpty()) return
+        appendMessage(MessageRole.USER, prompt)
+        _uiState.update {
+            it.copy(
+                userCaption = prompt,
+                assistantCaption = "",
+                isSearching = !speakReply,
+                phase = if (speakReply) LivePhase.THINKING else it.phase,
+                statusHint = if (speakReply) "Thinking…" else it.statusHint
+            )
+        }
+        viewModelScope.launch {
+            val reply = zeroKeyEngine.respond(prompt, settings.value, memories.value)
+            reply.saveMemoryFact?.let { store.addMemory(it, "Personal") }
+            reply.forgetMemoryQuery?.let { store.removeMemoryMatching(it) }
+            reply.toolLabel?.let { showTransientTool(it) }
+            appendMessage(
+                role = MessageRole.ASSISTANT,
+                text = reply.text,
+                sources = reply.sources,
+                searchQueries = reply.searchQueries
+            )
+            _uiState.update {
+                it.copy(
+                    isSearching = false,
+                    assistantCaption = reply.text,
+                    errorMessage = null,
+                    phase = if (speakReply) LivePhase.THINKING else LivePhase.DISCONNECTED
+                )
+            }
+            if (speakReply) {
+                localSpeech.speak(reply.text)
+            }
+        }
+    }
+
     fun endLiveSession() {
         pendingTextAfterConnect = null
+        localSpeech.stopListening()
+        localSpeech.stopSpeaking()
         liveClient.disconnect()
         audioEngine.stop()
         commitTurnBuffers()
@@ -408,6 +500,16 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             audioEngine.flushPlayback()
             liveClient.sendTextTurn(prompt, image)
             _uiState.update { it.copy(phase = LivePhase.THINKING, statusHint = "Thinking…") }
+            return
+        }
+
+        // If no Gemini API key is configured, answer right away using Built-In Free Mode!
+        if (settings.value.apiKey.isBlank()) {
+            // Remove duplicate user message appended above since handleZeroKeyQuery appends cleanly
+            _activeConversation.update { conv ->
+                conv.copy(messages = conv.messages.dropLast(1))
+            }
+            handleZeroKeyQuery(prompt, speakReply = false)
             return
         }
 
@@ -746,6 +848,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 
     override fun onCleared() {
         wakeListener.stop()
+        localSpeech.shutdown()
         liveClient.disconnect()
         audioEngine.stop()
         super.onCleared()

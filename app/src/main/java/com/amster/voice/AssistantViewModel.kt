@@ -86,7 +86,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         }
     )
 
-    private val audioEngine = AudioStreamEngine(
+    private val audioEngine: AudioStreamEngine = AudioStreamEngine(
         context = application,
         scope = viewModelScope,
         onMicChunk = { bytes, len -> liveClient.sendPcmAudio(bytes, len) },
@@ -102,7 +102,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         }
     )
 
-    private val liveClient = GeminiLiveClient(object : GeminiLiveListener {
+    private val liveClient: GeminiLiveClient = GeminiLiveClient(object : GeminiLiveListener {
         override fun onSetupComplete() {
             viewModelScope.launch(Dispatchers.Main) {
                 wakeListener.stop()

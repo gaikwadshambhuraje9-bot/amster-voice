@@ -330,11 +330,7 @@ class GeminiLiveClient(
                 appendLine("You can control this Android phone via safe, privacy-respecting tools: open_app, set_alarm, set_timer, toggle_flashlight, adjust_volume, media_control, play_media, open_url_or_search, dial_number, draft_message, draft_email, create_calendar_event, open_settings, share_text, and get_device_status.")
                 appendLine("Privacy rule: you do NOT read private messages, call logs, contacts, notifications, emails, or gallery files. For calls, texts, emails, and calendar events you open pre-filled drafts for the user to confirm and send themselves.")
             }
-            if (settings.phoneActionsEnabled) {
-            addPhoneFunctionDeclarations(functionDeclarations)
-        }
-
-        if (settings.pcBridgeEnabled && settings.pcBridgeUrl.isNotBlank()) {
+            if (settings.pcBridgeEnabled && settings.pcBridgeUrl.isNotBlank()) {
                 appendLine("You are connected to the user's Windows PC running ${settings.assistantName} Voice Control.")
                 appendLine("When the user asks to control their PC (open/close apps, volume, mute, brightness, media play/pause/next, screenshot, search browser, window snap, battery/CPU status, lock/sleep/shutdown, dictation, etc.), call control_pc with a clear concise natural command string.")
                 appendLine("Report the tool result naturally and briefly.")

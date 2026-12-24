@@ -38,6 +38,7 @@ data class AppSettings(
     val pcBridgeEnabled: Boolean = true,
     val pcBridgeUrl: String = "",
     val pcBridgeToken: String = "",
+    val phoneActionsEnabled: Boolean = true,
     val autoConnectOnLaunch: Boolean = false,
     val sendTranscriptsToHistory: Boolean = true,
     val cameraFpsIntervalMs: Long = 1200L

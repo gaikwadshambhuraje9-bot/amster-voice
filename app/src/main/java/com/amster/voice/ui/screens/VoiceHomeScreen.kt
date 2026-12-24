@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -115,6 +117,7 @@ fun VoiceHomeScreen(
                 )
             )
             .statusBarsPadding()
+            .navigationBarsPadding()
             .imePadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -210,120 +213,130 @@ fun VoiceHomeScreen(
                     .padding(vertical = 12.dp)
             )
         } else {
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .fillMaxWidth()
             ) {
-                // Transient tool pill (memory saved / PC action executed)
-                AnimatedVisibility(
-                    visible = uiState.activeToolLabel != null,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .padding(bottom = 12.dp)
-                            .clip(CircleShape)
-                            .background(AmsterColors.SurfaceElevated)
-                            .border(1.dp, AmsterColors.Cyan.copy(alpha = 0.4f), CircleShape)
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.activeToolLabel?.startsWith("PC") == true) {
-                                Icons.Rounded.Computer
-                            } else {
-                                Icons.Rounded.AutoAwesome
-                            },
-                            contentDescription = null,
-                            tint = AmsterColors.Cyan,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = uiState.activeToolLabel.orEmpty(),
-                            color = AmsterColors.TextPrimary,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                val baseOrb = minOf(maxWidth, maxHeight) * 0.62f
+                val orbSize = if (uiState.isCameraOpen) {
+                    baseOrb.coerceIn(110.dp, 168.dp)
+                } else {
+                    baseOrb.coerceIn(136.dp, 256.dp)
                 }
-
-                VoiceOrb(
-                    phase = uiState.phase,
-                    inputLevel = uiState.inputLevel,
-                    outputLevel = uiState.outputLevel,
-                    size = if (uiState.isCameraOpen) 168.dp else 248.dp,
-                    onClick = onOrbOrCallTap
-                )
-
-                Spacer(Modifier.height(14.dp))
-
-                Text(
-                    text = uiState.statusHint,
-                    color = if (uiState.phase == LivePhase.ERROR) AmsterColors.Amber else AmsterColors.TextSecondary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
-
-                // Error card with quick Settings shortcut
-                uiState.errorMessage?.let { err ->
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        color = AmsterColors.Red.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, AmsterColors.Red.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    // Transient tool pill (memory saved / phone / PC action executed)
+                    AnimatedVisibility(
+                        visible = uiState.activeToolLabel != null,
+                        enter = fadeIn(),
+                        exit = fadeOut()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .padding(bottom = 12.dp)
+                                .clip(CircleShape)
+                                .background(AmsterColors.SurfaceElevated)
+                                .border(1.dp, AmsterColors.Cyan.copy(alpha = 0.4f), CircleShape)
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Icon(
+                                imageVector = if (uiState.activeToolLabel?.startsWith("PC") == true) {
+                                    Icons.Rounded.Computer
+                                } else {
+                                    Icons.Rounded.AutoAwesome
+                                },
+                                contentDescription = null,
+                                tint = AmsterColors.Cyan,
+                                modifier = Modifier.size(15.dp)
+                            )
                             Text(
-                                text = err,
+                                text = uiState.activeToolLabel.orEmpty(),
                                 color = AmsterColors.TextPrimary,
                                 fontSize = 12.sp,
-                                modifier = Modifier.weight(1f)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            TextButton(onClick = onOpenSettings) {
-                                Text("Settings", color = AmsterColors.Cyan, fontSize = 12.sp)
+                        }
+                    }
+
+                    VoiceOrb(
+                        phase = uiState.phase,
+                        inputLevel = uiState.inputLevel,
+                        outputLevel = uiState.outputLevel,
+                        size = orbSize,
+                        onClick = onOrbOrCallTap
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Text(
+                        text = uiState.statusHint,
+                        color = if (uiState.phase == LivePhase.ERROR) AmsterColors.Amber else AmsterColors.TextSecondary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+
+                    // Error card with quick Settings shortcut
+                    uiState.errorMessage?.let { err ->
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            color = AmsterColors.Red.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, AmsterColors.Red.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = err,
+                                    color = AmsterColors.TextPrimary,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = onOpenSettings) {
+                                    Text("Settings", color = AmsterColors.Cyan, fontSize = 12.sp)
+                                }
                             }
                         }
                     }
-                }
 
-                Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
 
-                // Live captions preview
-                if (uiState.userCaption.isNotBlank()) {
-                    Text(
-                        text = uiState.userCaption,
-                        color = AmsterColors.TextMuted,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
-                    Spacer(Modifier.height(6.dp))
-                }
-                if (uiState.assistantCaption.isNotBlank()) {
-                    Text(
-                        text = uiState.assistantCaption,
-                        color = AmsterColors.TextPrimary,
-                        fontSize = 16.sp,
-                        lineHeight = 22.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 18.dp)
-                    )
+                    // Live captions preview
+                    if (uiState.userCaption.isNotBlank()) {
+                        Text(
+                            text = uiState.userCaption,
+                            color = AmsterColors.TextMuted,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 20.dp)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    if (uiState.assistantCaption.isNotBlank()) {
+                        Text(
+                            text = uiState.assistantCaption,
+                            color = AmsterColors.TextPrimary,
+                            fontSize = 16.sp,
+                            lineHeight = 22.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 18.dp)
+                        )
+                    }
                 }
             }
         }

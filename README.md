@@ -1,69 +1,64 @@
-# Amster Voice — Native Android Assistant (Gemini Live)
+# Amster Voice — Privacy-First Android Assistant (Gemini Live)
 
-A Gemini-inspired native Android voice assistant built with **Kotlin + Jetpack Compose + Gemini Live API (`BidiGenerateContent` WebSocket)**, featuring:
+A Gemini-inspired native Android voice assistant built with **Kotlin + Jetpack Compose + Gemini Live API (`BidiGenerateContent` WebSocket)**. Designed to run on virtually **all Android phones (Android 7.0 – 15+ / API 24–35)** with Gemini-style phone controls while strictly protecting your private data.
 
-- **Full-screen animated glowing Voice Orb** that reacts to your voice and the assistant's audio in real time, with natural barge-in (interrupt anytime) and live captions.
-- **Live Camera Vision & Photo Attach** (CameraX frame streaming + gallery photo picker) so you can point your phone or share a photo and ask about it.
-- **Remote Windows PC Control** connected directly to your existing `voice-control` **Amster** desktop assistant via a token-authenticated local Wi-Fi bridge.
-- **Long-term Memory, Chat History & Custom Identity** — encrypted API key storage, editable assistant name/persona, selectable Gemini Live voices, persistent local chat transcripts, and voice-managed memories (*"Remember that I prefer concise answers"* / *"Forget my coffee order"*).
+## Features
 
-## Project Layout
+- **Full-Screen Glowing Voice Orb & Live Transcript** — reactive audio visualizer, natural barge-in (interrupt anytime), live captions, mute, and typed input.
+- **Universal Android Compatibility (API 24+)** — responsive layout for small/tall phones, tablets, and landscape; automatic Bluetooth/wired headset vs speakerphone routing; safe mic fallback for budget/OEM chips; universal PNG + adaptive launcher icons.
+- **System-Wide Access (Like Gemini)** — set as your **Default Digital Assistant** (`ACTION_ASSIST` / `VOICE_COMMAND` / `VOICE_ASSIST`) or add the **Amster Quick Settings Tile** to launch from any app.
+- **Live Camera Vision & Photo Attach** — CameraX frame streaming + gallery photo picker (only user-selected photos).
+- **Safe Phone Controls + Privacy Shield** — voice control for everyday phone actions without requesting invasive permissions.
+- **Memory, Chat History & Encrypted Settings** — encrypted API key storage (`EncryptedSharedPreferences`), editable assistant name/persona, selectable Gemini Live voices, persistent local chat transcripts, and voice-managed memories (*"Remember that…"* / *"Forget…"*).
+- **Optional Remote PC Control** — connect to a compatible local Wi-Fi PC bridge over LAN (`X-Amster-Token`).
 
-```text
-amster-android/
-├── gradle/libs.versions.toml      # AGP 8.7.3, Kotlin 2.0.21, Compose BOM, OkHttp, CameraX
-├── settings.gradle.kts
-├── build.gradle.kts
-└── app/src/main/
-    ├── AndroidManifest.xml
-    ├── res/xml/network_security_config.xml
-    └── java/com/amster/voice/
-        ├── MainActivity.kt        # Edge-to-edge host, mic/camera permissions, photo picker
-        ├── AssistantViewModel.kt  # Coordinates Live WS, PCM audio, tools, memory, history
-        ├── audio/AudioStreamEngine.kt
-        ├── camera/ImageEncoder.kt
-        ├── data/                  # Models, encrypted SettingsStore, JSON History/MemoryStore
-        ├── network/               # GeminiLiveClient (WebSocket) & PcBridgeClient (REST)
-        └── ui/                    # Theme, VoiceOrb, CameraVisionPreview, Home/History/Settings
-```
+## Privacy Shield
 
-## 1. Open & Build in Android Studio
+| ✅ Amster CAN Do | ❌ Amster NEVER Accesses |
+| :--- | :--- |
+| Open any installed app | Reading SMS or WhatsApp messages |
+| Set alarms & timers | Reading contacts or call logs |
+| Turn flashlight on/off | Placing calls or sending texts silently |
+| Adjust media/alarm/ring volume & play/pause/skip music | Reading notifications or screen content |
+| Search Google, YouTube, Wikipedia, or Maps navigation | Reading emails or calendars |
+| Open pre-filled dialer, SMS, email & calendar **drafts** | Scanning your gallery or background camera |
+| Check battery %, network type, time & open Settings panels | Accessibility services / keylogging |
 
-1. Open **Android Studio** (Ladybug / 2024.2 or newer recommended).
+## Install on Your Phone
+
+### Option A — Download Built APK from GitHub Actions
+1. Open the **Actions** tab in this repository.
+2. Click the latest green **Build Android APK** run.
+3. Download **`amster-voice-debug-apk`**, unzip it, and install `app-debug.apk` on your Android phone (Android 7.0+).
+
+### Option B — Build in Android Studio
+1. Open **Android Studio** (Ladybug / 2024.2 or newer).
 2. Click **Open** and select the cloned `amster-voice` folder.
-3. Wait for Gradle Sync to finish (it will fetch dependencies and Gradle 8.9 automatically).
-   - If Android Studio asks to generate a Gradle wrapper or select a JDK, choose **JDK 17** (bundled **JetBrains Runtime** works out of the box).
-4. Plug in your Android phone (with **USB Debugging** enabled in Developer Options) and click **Run ▶** to install **Amster** directly on your phone.
-   - Minimum Android version: **Android 8.0 (API 26)**.
+3. Wait for Gradle Sync (JDK 17), plug in your phone with **USB Debugging** enabled, and click **Run ▶**.
 
-## 2. Configure Gemini Live API
+## Setup
 
-1. Create an API key in **Google AI Studio**: `https://aistudio.google.com/apikey`
-2. Open the **Amster** app on your phone → tap the **⚙ Settings** icon.
-3. Paste your API key (stored encrypted on-device via `EncryptedSharedPreferences`).
-4. Pick your **Live Model** (default `gemini-4-live`, with quick presets for `gemini-live-1`, `gemini-3.8-live`, and `gemini-2.5-flash-native-audio-preview-09-2025`, plus editable model ID).
-5. Customize your **Assistant Name**, **Voice Preset** (`Charon`, `Kore`, `Puck`, `Aoede`, `Fenrir`, `Zephyr`, `Orus`, `Leda`), and **Personality**.
-6. Tap **Save**, then tap the glowing orb on the home screen to start talking!
+1. Create a Gemini API key in **Google AI Studio**: `https://aistudio.google.com/apikey`
+2. Open **Amster → ⚙ Settings**:
+   - Paste your API key (encrypted on-device).
+   - Choose your **Live Model** (default `gemini-4-live`; presets for `gemini-live-1`, `gemini-3.8-live`, and `gemini-2.5-flash-native-audio-preview-09-2025`).
+   - Customize **Assistant Name**, **Voice Preset**, and **Personality**.
+   - Tap **Set as Default Phone Assistant** if you want Gemini-style corner-swipe / power-button launch.
+3. Tap **Save**, then tap the glowing orb and start talking!
 
-## 3. Connect Remote PC Control (Optional)
+### Example Voice Commands
+- *"Open YouTube"* / *"Open Spotify"*
+- *"Set an alarm for 7:30 AM"* / *"Start a 5 minute timer"*
+- *"Turn on the flashlight"*
+- *"Set media volume to 40 percent"* / *"Next song"*
+- *"Navigate to the nearest coffee shop"*
+- *"Draft a text saying I'll be there in 10 minutes"* *(opens SMS draft for you to send)*
+- *"What's my battery percentage?"*
+- *"Remember that I prefer short, direct answers"*
 
-The app supports an optional local Wi-Fi HTTP bridge (`X-Amster-Token` header) with these endpoints:
+## Optional: Remote PC Bridge API
 
+The app can send natural-language commands to any local Wi-Fi HTTP server (`X-Amster-Token` header) implementing:
 - `GET /health` → `{ "ok": true, "app": "Amster", "hostname": "..." }`
-- `POST /command` → body `{ "command": "open vs code" }` → `{ "ok": true, "message": "...", "action": "...", "needs_confirm": false }`
-- `POST /confirm` → body `{ "confirmed": true }` → resolves a pending confirmation
-
-If you run your own compatible PC bridge server:
-
-1. Start the bridge on your PC and note the **URL** (e.g. `http://192.168.1.42:8765`) and **Token**.
-2. In the Android app **Settings → Amster PC Remote Control**, turn on **Enable PC Control**, enter the URL and Token, and tap **Test**.
-3. While talking you can say things like:
-   - *"Open VS Code on my PC"*
-   - *"Set my PC volume to 40"*
-   - *"Take a screenshot on my PC"*
-   - *"What's my PC battery status?"*
-
-## Notes
-
-- All API calls to `generativelanguage.googleapis.com` use TLS (`wss://`). Cleartext `http://` is only used for your local Wi-Fi PC bridge.
-- Conversations and memories are stored locally on your phone (`filesDir/amster_conversations.json` and `amster_memories.json`).
+- `POST /command` → `{ "command": "open vs code" }` → `{ "ok": true, "message": "...", "action": "...", "needs_confirm": false }`
+- `POST /confirm` → `{ "confirmed": true }`

@@ -58,6 +58,7 @@ fun SettingsScreen(
     pcBridgeStatus: String,
     onBack: () -> Unit,
     onSave: (AppSettings) -> Unit,
+    onOpenDefaultAssistantSettings: () -> Unit,
     onTestPcBridge: (String, String) -> Unit
 ) {
     var apiKey by remember(current) { mutableStateOf(current.apiKey) }
@@ -66,6 +67,7 @@ fun SettingsScreen(
     var assistantName by remember(current) { mutableStateOf(current.assistantName) }
     var voiceName by remember(current) { mutableStateOf(current.voiceName) }
     var persona by remember(current) { mutableStateOf(current.systemPersona) }
+    var phoneActionsEnabled by remember(current) { mutableStateOf(current.phoneActionsEnabled) }
     var pcEnabled by remember(current) { mutableStateOf(current.pcBridgeEnabled) }
     var pcUrl by remember(current) { mutableStateOf(current.pcBridgeUrl) }
     var pcToken by remember(current) { mutableStateOf(current.pcBridgeToken) }
@@ -115,6 +117,7 @@ fun SettingsScreen(
                             assistantName = assistantName,
                             voiceName = voiceName,
                             systemPersona = persona,
+                            phoneActionsEnabled = phoneActionsEnabled,
                             pcBridgeEnabled = pcEnabled,
                             pcBridgeUrl = pcUrl,
                             pcBridgeToken = pcToken,
@@ -240,6 +243,70 @@ fun SettingsScreen(
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            // Section: Phone Control & Privacy Shield
+            SettingsCard("Phone Control & Privacy") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Safe Phone Actions",
+                            color = AmsterColors.TextPrimary,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            text = "Apps, alarms, timers, torch, volume, media, search, maps, drafts & device status",
+                            color = AmsterColors.TextMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = phoneActionsEnabled,
+                        onCheckedChange = { phoneActionsEnabled = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = AmsterColors.Cyan)
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenDefaultAssistantSettings,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Set as Default Phone Assistant", color = AmsterColors.Cyan)
+                }
+
+                Text(
+                    text = "Tip: You can also add the \"Amster\" tile to your phone's Quick Settings shade to launch from any app.",
+                    color = AmsterColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(AmsterColors.Emerald.copy(alpha = 0.08f))
+                        .border(1.dp, AmsterColors.Emerald.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = "Privacy Shield (Always Enforced)",
+                        color = AmsterColors.Emerald,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "NEVER accesses SMS/messages, contacts, call logs, notifications, emails, screen content, or gallery files. Calls, texts, emails, and calendar events only open pre-filled drafts for you to confirm.",
+                        color = AmsterColors.TextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp
+                    )
+                }
             }
 
             // Section: Remote PC Control Bridge

@@ -1,8 +1,10 @@
 package com.amster.voice
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,13 +12,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.amster.voice.data.LivePhase
+import com.amster.voice.system.AmsterTileService
 import com.amster.voice.ui.screens.HistoryMemoryScreen
 import com.amster.voice.ui.screens.SettingsScreen
 import com.amster.voice.ui.screens.VoiceHomeScreen
@@ -25,10 +31,17 @@ import com.amster.voice.ui.theme.AmsterTheme
 private enum class AppScreen { HOME, HISTORY, SETTINGS }
 
 class MainActivity : ComponentActivity() {
+
+    private var assistTriggerCount = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        if (isAssistIntent(intent)) {
+            assistTriggerCount.intValue += 1
+        }
 
         setContent {
             AmsterTheme {
@@ -38,6 +51,7 @@ class MainActivity : ComponentActivity() {
                 val activeConversation by vm.activeConversation.collectAsState()
                 val conversations by vm.conversations.collectAsState()
                 val memories by vm.memories.collectAsState()
+                val trigger by assistTriggerCount
 
                 var screen by remember { mutableStateOf(AppScreen.HOME) }
 
@@ -57,6 +71,22 @@ class MainActivity : ComponentActivity() {
                     ActivityResultContracts.PickVisualMedia()
                 ) { uri ->
                     uri?.let { vm.attachPhotoFromUri(it) }
+                }
+
+                // Auto-start listening when launched via Quick Settings tile or phone Assistant gesture
+                LaunchedEffect(trigger) {
+                    if (trigger > 0) {
+                        screen = AppScreen.HOME
+                        val hasMic = ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasMic && (uiState.phase == LivePhase.DISCONNECTED || uiState.phase == LivePhase.ERROR)) {
+                            vm.startSession()
+                        } else if (!hasMic) {
+                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
                 }
 
                 when (screen) {
@@ -122,12 +152,37 @@ class MainActivity : ComponentActivity() {
                         pcBridgeStatus = uiState.pcBridgeStatus,
                         onBack = { screen = AppScreen.HOME },
                         onSave = vm::saveSettings,
+                        onOpenDefaultAssistantSettings = {
+                            runCatching {
+                                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+                            }.onFailure {
+                                runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                            }
+                        },
                         onTestPcBridge = { url, token ->
                             vm.testPcBridge(silent = false, overrideUrl = url, overrideToken = token)
                         }
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (isAssistIntent(intent)) {
+            assistTriggerCount.intValue += 1
+        }
+    }
+
+    private fun isAssistIntent(intent: Intent?): Boolean {
+        return when (intent?.action) {
+            Intent.ACTION_ASSIST,
+            Intent.ACTION_VOICE_COMMAND,
+            "android.intent.action.VOICE_ASSIST",
+            AmsterTileService.ACTION_START_VOICE -> true
+            else -> false
         }
     }
 }

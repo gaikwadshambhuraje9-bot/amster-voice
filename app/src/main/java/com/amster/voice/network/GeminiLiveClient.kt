@@ -312,7 +312,15 @@ class GeminiLiveClient(
             }
             appendLine("When the user shares personal preferences, facts about themselves, names, goals, or asks you to remember something, call save_memory.")
             appendLine("When the user asks you to forget something previously saved, call forget_memory.")
-            if (settings.pcBridgeEnabled && settings.pcBridgeUrl.isNotBlank()) {
+            if (settings.phoneActionsEnabled) {
+                appendLine("You can control this Android phone via safe, privacy-respecting tools: open_app, set_alarm, set_timer, toggle_flashlight, adjust_volume, media_control, play_media, open_url_or_search, dial_number, draft_message, draft_email, create_calendar_event, open_settings, share_text, and get_device_status.")
+                appendLine("Privacy rule: you do NOT read private messages, call logs, contacts, notifications, emails, or gallery files. For calls, texts, emails, and calendar events you open pre-filled drafts for the user to confirm and send themselves.")
+            }
+            if (settings.phoneActionsEnabled) {
+            addPhoneFunctionDeclarations(functionDeclarations)
+        }
+
+        if (settings.pcBridgeEnabled && settings.pcBridgeUrl.isNotBlank()) {
                 appendLine("You are connected to the user's Windows PC running ${settings.assistantName} Voice Control.")
                 appendLine("When the user asks to control their PC (open/close apps, volume, mute, brightness, media play/pause/next, screenshot, search browser, window snap, battery/CPU status, lock/sleep/shutdown, dictation, etc.), call control_pc with a clear concise natural command string.")
                 appendLine("Report the tool result naturally and briefly.")
@@ -389,6 +397,10 @@ class GeminiLiveClient(
                     )
             )
 
+        if (settings.phoneActionsEnabled) {
+            addPhoneFunctionDeclarations(functionDeclarations)
+        }
+
         if (settings.pcBridgeEnabled && settings.pcBridgeUrl.isNotBlank()) {
             functionDeclarations
                 .put(
@@ -456,5 +468,165 @@ class GeminiLiveClient(
             )
 
         return JSONObject().put("setup", setup)
+    }
+
+    private fun fnDecl(
+        name: String,
+        description: String,
+        properties: JSONObject = JSONObject(),
+        required: List<String> = emptyList()
+    ): JSONObject {
+        val params = JSONObject()
+            .put("type", "OBJECT")
+            .put("properties", properties)
+        if (required.isNotEmpty()) {
+            params.put("required", JSONArray(required))
+        }
+        return JSONObject()
+            .put("name", name)
+            .put("description", description)
+            .put("parameters", params)
+    }
+
+    private fun strProp(desc: String) = JSONObject().put("type", "STRING").put("description", desc)
+    private fun intProp(desc: String) = JSONObject().put("type", "INTEGER").put("description", desc)
+    private fun boolProp(desc: String) = JSONObject().put("type", "BOOLEAN").put("description", desc)
+
+    private fun addPhoneFunctionDeclarations(arr: JSONArray) {
+        arr.put(
+            fnDecl(
+                "open_app",
+                "Open an installed app on this Android phone by name (e.g. YouTube, Spotify, Maps, Camera, WhatsApp, Chrome, Settings).",
+                JSONObject().put("app_name", strProp("Display name of the app to launch.")),
+                listOf("app_name")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "set_alarm",
+                "Set an alarm using the phone's Clock app.",
+                JSONObject()
+                    .put("hour", intProp("Hour in 24-hour format (0-23)."))
+                    .put("minute", intProp("Minute (0-59)."))
+                    .put("label", strProp("Optional alarm label.")),
+                listOf("hour", "minute")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "set_timer",
+                "Start a countdown timer in the phone's Clock app.",
+                JSONObject()
+                    .put("seconds", intProp("Duration in seconds."))
+                    .put("label", strProp("Optional timer label.")),
+                listOf("seconds")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "toggle_flashlight",
+                "Turn the phone's flashlight (torch) on or off.",
+                JSONObject().put("enabled", boolProp("True to turn on, false to turn off.")),
+                listOf("enabled")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "adjust_volume",
+                "Set or change the phone's volume level.",
+                JSONObject()
+                    .put("level_percent", intProp("Target volume percentage (0-100)."))
+                    .put("delta_percent", intProp("Optional relative change (e.g. 15 or -15)."))
+                    .put("stream", strProp("One of: media, alarm, ring, call."))
+            )
+        )
+        arr.put(
+            fnDecl(
+                "media_control",
+                "Control currently playing music or video.",
+                JSONObject().put("action", strProp("One of: play, pause, play_pause, next, previous, stop.")),
+                listOf("action")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "play_media",
+                "Search and play music, a song, artist, or video.",
+                JSONObject().put("query", strProp("Song, artist, playlist, or video name.")),
+                listOf("query")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "open_url_or_search",
+                "Open a website URL or search Google, YouTube, Wikipedia, or Maps / navigate to a place.",
+                JSONObject()
+                    .put("query", strProp("URL, search phrase, or destination."))
+                    .put("target", strProp("One of: google, youtube, maps, navigate, wikipedia, url.")),
+                listOf("query")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "dial_number",
+                "Open the phone dialer pre-filled with a number (user taps Call to confirm; never places calls silently).",
+                JSONObject().put("phone_number", strProp("Phone number to dial.")),
+                listOf("phone_number")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "draft_message",
+                "Open the SMS app with a pre-filled draft message for the user to review and send.",
+                JSONObject()
+                    .put("phone_number", strProp("Optional recipient phone number."))
+                    .put("text", strProp("Message text to draft.")),
+                listOf("text")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "draft_email",
+                "Open the user's email app with a pre-filled draft to review and send.",
+                JSONObject()
+                    .put("to", strProp("Optional recipient email."))
+                    .put("subject", strProp("Email subject."))
+                    .put("body", strProp("Email body.")),
+                listOf("subject")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "create_calendar_event",
+                "Open the Calendar app pre-filled with a new event for the user to save.",
+                JSONObject()
+                    .put("title", strProp("Event title."))
+                    .put("duration_minutes", intProp("Duration in minutes (default 60)."))
+                    .put("notes", strProp("Optional event description.")),
+                listOf("title")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "open_settings",
+                "Open a phone settings screen.",
+                JSONObject().put("panel", strProp("One of: wifi, bluetooth, display, sound, battery, location, assistant, date, storage, general.")),
+                listOf("panel")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "share_text",
+                "Open the Android share sheet with text so the user can save a note or send it anywhere.",
+                JSONObject().put("text", strProp("Text to share or save.")),
+                listOf("text")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "get_device_status",
+                "Get non-private phone status: battery percentage, charging state, Wi-Fi/mobile network type, volume, local time, and Android version."
+            )
+        )
     }
 }

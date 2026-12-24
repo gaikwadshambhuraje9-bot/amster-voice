@@ -19,6 +19,7 @@ import com.amster.voice.network.GeminiLiveClient
 import com.amster.voice.network.GeminiLiveListener
 import com.amster.voice.network.PcBridgeClient
 import com.amster.voice.network.ToolFunctionCall
+import com.amster.voice.system.PhoneActionExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     private val settingsStore = SettingsStore(application)
     private val store = HistoryAndMemoryStore(application)
     private val pcBridge = PcBridgeClient()
+    private val phoneActions = PhoneActionExecutor(application)
 
     val settings: StateFlow<AppSettings> = settingsStore.settings
     val conversations: StateFlow<List<Conversation>> = store.conversations
@@ -363,6 +365,93 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                             .put("_name", call.name)
                             .put("online", res.ok)
                             .put("message", res.message)
+                    }
+
+                    // --- Safe, privacy-respecting Android phone actions ---
+                    "open_app" -> {
+                        val name = call.args.optString("app_name")
+                        showTransientTool("Opening $name…")
+                        phoneActions.openApp(name).put("_name", call.name)
+                    }
+                    "set_alarm" -> {
+                        val h = call.args.optInt("hour", 7)
+                        val m = call.args.optInt("minute", 0)
+                        val lbl = call.args.optString("label")
+                        showTransientTool("Setting alarm…")
+                        phoneActions.setAlarm(h, m, lbl).put("_name", call.name)
+                    }
+                    "set_timer" -> {
+                        val secs = call.args.optInt("seconds", 60)
+                        val lbl = call.args.optString("label")
+                        showTransientTool("Starting timer…")
+                        phoneActions.setTimer(secs, lbl).put("_name", call.name)
+                    }
+                    "toggle_flashlight" -> {
+                        val on = call.args.optBoolean("enabled", true)
+                        showTransientTool(if (on) "Flashlight ON" else "Flashlight OFF")
+                        phoneActions.toggleFlashlight(on).put("_name", call.name)
+                    }
+                    "adjust_volume" -> {
+                        val lvl = if (call.args.has("level_percent")) call.args.optInt("level_percent") else null
+                        val delta = if (call.args.has("delta_percent")) call.args.optInt("delta_percent") else null
+                        val stream = call.args.optString("stream", "media")
+                        showTransientTool("Adjusting $stream volume…")
+                        phoneActions.adjustVolume(lvl, delta, stream).put("_name", call.name)
+                    }
+                    "media_control" -> {
+                        val act = call.args.optString("action")
+                        showTransientTool("Media: $act")
+                        phoneActions.mediaControl(act).put("_name", call.name)
+                    }
+                    "play_media" -> {
+                        val q = call.args.optString("query")
+                        showTransientTool("Playing: ${q.take(28)}")
+                        phoneActions.playMedia(q).put("_name", call.name)
+                    }
+                    "open_url_or_search" -> {
+                        val q = call.args.optString("query")
+                        val target = call.args.optString("target", "google")
+                        showTransientTool("Opening $target…")
+                        phoneActions.openUrlOrSearch(q, target).put("_name", call.name)
+                    }
+                    "dial_number" -> {
+                        val num = call.args.optString("phone_number")
+                        showTransientTool("Opening dialer…")
+                        phoneActions.dialNumber(num).put("_name", call.name)
+                    }
+                    "draft_message" -> {
+                        val num = call.args.optString("phone_number")
+                        val body = call.args.optString("text")
+                        showTransientTool("Drafting message…")
+                        phoneActions.draftMessage(num, body).put("_name", call.name)
+                    }
+                    "draft_email" -> {
+                        val to = call.args.optString("to")
+                        val subj = call.args.optString("subject")
+                        val body = call.args.optString("body")
+                        showTransientTool("Drafting email…")
+                        phoneActions.draftEmail(to, subj, body).put("_name", call.name)
+                    }
+                    "create_calendar_event" -> {
+                        val title = call.args.optString("title")
+                        val dur = call.args.optInt("duration_minutes", 60)
+                        val notes = call.args.optString("notes")
+                        showTransientTool("Creating calendar draft…")
+                        phoneActions.createCalendarEvent(title, null, dur, notes).put("_name", call.name)
+                    }
+                    "open_settings" -> {
+                        val panel = call.args.optString("panel", "general")
+                        showTransientTool("Opening $panel settings…")
+                        phoneActions.openSettings(panel).put("_name", call.name)
+                    }
+                    "share_text" -> {
+                        val text = call.args.optString("text")
+                        showTransientTool("Opening share sheet…")
+                        phoneActions.shareText(text).put("_name", call.name)
+                    }
+                    "get_device_status" -> {
+                        showTransientTool("Reading device status…")
+                        phoneActions.getDeviceStatus().put("_name", call.name)
                     }
 
                     else -> JSONObject()

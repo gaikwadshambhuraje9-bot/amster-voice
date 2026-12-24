@@ -47,6 +47,7 @@ class SettingsStore(context: Context) {
             pcBridgeUrl = prefs.getString(KEY_PC_URL, defaults.pcBridgeUrl) ?: defaults.pcBridgeUrl,
             pcBridgeToken = prefs.getString(KEY_PC_TOKEN, defaults.pcBridgeToken)
                 ?: defaults.pcBridgeToken,
+            phoneActionsEnabled = prefs.getBoolean(KEY_PHONE_ACTIONS, defaults.phoneActionsEnabled),
             autoConnectOnLaunch = prefs.getBoolean(KEY_AUTO_CONNECT, defaults.autoConnectOnLaunch),
             sendTranscriptsToHistory = prefs.getBoolean(
                 KEY_SAVE_HISTORY,
@@ -72,6 +73,7 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_PC_ENABLED, settings.pcBridgeEnabled)
             .putString(KEY_PC_URL, settings.pcBridgeUrl.trim().trimEnd('/'))
             .putString(KEY_PC_TOKEN, settings.pcBridgeToken.trim())
+            .putBoolean(KEY_PHONE_ACTIONS, settings.phoneActionsEnabled)
             .putBoolean(KEY_AUTO_CONNECT, settings.autoConnectOnLaunch)
             .putBoolean(KEY_SAVE_HISTORY, settings.sendTranscriptsToHistory)
             .putLong(KEY_CAM_INTERVAL, settings.cameraFpsIntervalMs.coerceIn(500L, 5000L))
@@ -88,6 +90,7 @@ class SettingsStore(context: Context) {
         const val KEY_PC_ENABLED = "pc_bridge_enabled"
         const val KEY_PC_URL = "pc_bridge_url"
         const val KEY_PC_TOKEN = "pc_bridge_token"
+        const val KEY_PHONE_ACTIONS = "phone_actions_enabled"
         const val KEY_AUTO_CONNECT = "auto_connect_on_launch"
         const val KEY_SAVE_HISTORY = "save_history"
         const val KEY_CAM_INTERVAL = "camera_fps_interval_ms"

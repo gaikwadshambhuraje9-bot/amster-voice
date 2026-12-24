@@ -353,7 +353,7 @@ private fun GeminiSearchHome(
                                 color = GeminiBlue
                             )
                             Text(
-                                text = if (settings.webSearchEnabled) "Searching the web & thinking…" else "Thinking…",
+                                text = if (settings.webSearchEnabled) "Analyzing web sources…" else "Thinking…",
                                 color = AmsterColors.TextSecondary,
                                 fontSize = 13.sp
                             )
@@ -648,7 +648,7 @@ private fun GeminiWelcomeHero(
             )
             SuggestionCard(
                 icon = Icons.Rounded.GraphicEq,
-                text = "Talk to Amster",
+                text = "Talk to Amshu",
                 onClick = { onPromptClick("LIVE:") }
             )
         }

@@ -374,7 +374,8 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         viewModelScope.launch {
-            val reply = zeroKeyEngine.respond(prompt, settings.value, memories.value)
+            val priorHistory = _activeConversation.value.messages.dropLast(1)
+            val reply = zeroKeyEngine.respond(prompt, settings.value, memories.value, priorHistory)
             reply.saveMemoryFact?.let { store.addMemory(it, "Personal") }
             reply.forgetMemoryQuery?.let { store.removeMemoryMatching(it) }
             reply.toolLabel?.let { showTransientTool(it) }

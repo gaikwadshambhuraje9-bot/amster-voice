@@ -5,19 +5,24 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Stylized geometric "A" monogram with rounded apex -->
     <path
-        android:pathData="M54,26C56,42 66,52 82,54C66,56 56,66 54,82C52,66 42,56 26,54C42,52 52,42 54,26Z">
+        android:pathData="M54,28 L33,78 L42.5,78 L54,48.5 L65.5,78 L75,78 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="28"
+                android:startX="32"
                 android:startY="28"
-                android:endX="80"
-                android:endY="80"
+                android:endX="76"
+                android:endY="78"
                 android:type="linear">
                 <item android:color="#FF22D3EE" android:offset="0.0" />
-                <item android:color="#FF6366F1" android:offset="0.55" />
-                <item android:color="#FFA855F7" android:offset="1.0" />
+                <item android:color="#FF6366F1" android:offset="0.5" />
+                <item android:color="#FFEC4899" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
+    <!-- Floating luminous 4-point AI star forming the inner crossbar of "A" -->
+    <path
+        android:pathData="M54,53 C55,59 58,62 64,63 C58,64 55,67 54,73 C53,67 50,64 44,63 C50,62 53,59 54,53 Z"
+        android:fillColor="#FFFFFFFF" />
 </vector>

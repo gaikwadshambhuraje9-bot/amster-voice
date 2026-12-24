@@ -69,7 +69,6 @@ fun SettingsScreen(
     var webSearchEnabled by remember(current) { mutableStateOf(current.webSearchEnabled) }
     var wakeWordEnabled by remember(current) { mutableStateOf(current.wakeWordEnabled) }
     var wakePhrases by remember(current) { mutableStateOf(current.wakePhrases) }
-    var assistantName by remember(current) { mutableStateOf(current.assistantName) }
     var voiceName by remember(current) { mutableStateOf(current.voiceName) }
     var persona by remember(current) { mutableStateOf(current.systemPersona) }
     var phoneActionsEnabled by remember(current) { mutableStateOf(current.phoneActionsEnabled) }
@@ -123,7 +122,7 @@ fun SettingsScreen(
                             webSearchEnabled = webSearchEnabled,
                             wakeWordEnabled = wakeWordEnabled,
                             wakePhrases = wakePhrases,
-                            assistantName = assistantName,
+                            assistantName = "Amshu",
                             voiceName = voiceName,
                             systemPersona = persona,
                             phoneActionsEnabled = phoneActionsEnabled,
@@ -284,7 +283,7 @@ fun SettingsScreen(
                     value = wakePhrases,
                     onValueChange = { wakePhrases = it },
                     label = { Text("Wake Phrases (comma separated)") },
-                    placeholder = { Text("hey amster, ok amster, amster") },
+                    placeholder = { Text("hey amshu, ok amshu, amshu") },
                     singleLine = true,
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
@@ -296,16 +295,8 @@ fun SettingsScreen(
                 )
             }
 
-            // Section: Identity & Voice
-            SettingsCard("Assistant & Voice") {
-                OutlinedTextField(
-                    value = assistantName,
-                    onValueChange = { assistantName = it },
-                    label = { Text("Assistant Name") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            // Section: Voice & Personality (name is locked to Amshu)
+            SettingsCard("Voice & Personality") {
                 Text(
                     text = "Voice Preset",
                     color = AmsterColors.TextSecondary,
@@ -374,7 +365,7 @@ fun SettingsScreen(
                 }
 
                 Text(
-                    text = "Tip: You can also add the \"Amster\" tile to your phone's Quick Settings shade to launch from any app.",
+                    text = "Tip: You can also add the \"Amshu\" tile to your phone's Quick Settings shade to launch from any app.",
                     color = AmsterColors.TextSecondary,
                     fontSize = 11.sp
                 )
@@ -404,7 +395,7 @@ fun SettingsScreen(
             }
 
             // Section: Remote PC Control Bridge
-            SettingsCard("Amster PC Remote Control") {
+            SettingsCard("PC Remote Control") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

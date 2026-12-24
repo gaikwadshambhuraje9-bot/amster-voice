@@ -1,7 +1,9 @@
 package com.amster.voice.network
 
 import com.amster.voice.data.AppSettings
+import com.amster.voice.data.ChatMessage
 import com.amster.voice.data.MemoryItem
+import com.amster.voice.data.MessageRole
 import com.amster.voice.data.WebSource
 import com.amster.voice.system.PhoneActionExecutor
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +14,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,48 +31,48 @@ data class ZeroKeyReply(
     val forgetMemoryQuery: String? = null
 )
 
+private data class WebSnippet(
+    val title: String,
+    val url: String,
+    val snippet: String
+)
+
 /**
- * Works 100% out of the box with ZERO API key required:
- * 1. Natural-language safe Android phone commands (apps, alarms, timers, torch,
- *    volume, media, navigation, drafts, battery, time, date, math, memory).
- * 2. Optional local Ollama / OpenAI-compatible LLM server (if configured).
- * 3. Live free online answers via DuckDuckGo Instant Answer + Wikipedia REST API
- *    with clickable source links — no API key needed!
+ * Gemini-style Zero-Key AI Engine:
+ * - Never kicks you out to Chrome/Google on normal questions.
+ * - Answers phone commands directly (apps, alarms, timers, torch, volume, media, drafts).
+ * - Answers live weather questions via Open-Meteo (free, no API key).
+ * - Retrieves multiple live web sources (DuckDuckGo Lite + Instant Answer + Wikipedia),
+ *   then ANALYZES & SYNTHESIZES them into a clear conversational answer inside the app
+ *   using a free no-key LLM endpoint (Pollinations OpenAI-compatible) with a built-in
+ *   extractive multi-source analyzer fallback so it ALWAYS gives a direct answer!
  */
 class ZeroKeyAssistantEngine(
     private val phoneActions: PhoneActionExecutor
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(28, TimeUnit.SECONDS)
+        .followRedirects(true)
         .build()
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+    private val userAgent =
+        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 
     suspend fun respond(
         query: String,
         settings: AppSettings,
-        memories: List<MemoryItem>
+        memories: List<MemoryItem>,
+        history: List<ChatMessage> = emptyList()
     ): ZeroKeyReply = withContext(Dispatchers.IO) {
         val clean = query.trim()
         if (clean.isEmpty()) {
-            return@withContext ZeroKeyReply("Tell me what you need—ask a question, search the web, or control your phone.")
+            return@withContext ZeroKeyReply("Ask me anything—I'll analyze the web and answer right here, or control your phone.")
         }
         val low = clean.lowercase(Locale.getDefault()).trimEnd('.', '?', '!')
 
-        // 1. Friendly greetings & identity
-        if (low in setOf("hi", "hello", "hey", "yo", "sup", "good morning", "good afternoon", "good evening")) {
-            return@withContext ZeroKeyReply(
-                "Hey! I'm ${settings.assistantName}. Ask me anything online, or tell me to open apps, set timers, turn on the flashlight, or check your battery—no API key needed."
-            )
-        }
-        if (low.contains("who are you") || low.contains("what can you do")) {
-            return@withContext ZeroKeyReply(
-                "I'm ${settings.assistantName}, your privacy-first Android assistant. Right now I'm running in Free Built-In Mode (no API key needed). I can control your phone, remember notes, calculate math, and search the web live. You can also add a Gemini API key or local Ollama URL in Settings anytime for Gemini Live voice & camera vision."
-            )
-        }
-
-        // 2. Memory save / forget / recall
+        // 1. Memory save / forget / recall
         Regex("^(?:remember that|remember|note that|don't forget that)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(clean)?.let { m ->
                 val fact = m.groupValues[1].trim()
@@ -96,49 +99,444 @@ class ZeroKeyAssistantEngine(
             return@withContext if (memories.isEmpty()) {
                 ZeroKeyReply("I don't have any memories saved yet. Just say \"Remember that…\" anytime.")
             } else {
-                val list = memories.take(10).joinToString("\n") { "• ${it.fact}" }
-                ZeroKeyReply("Here's what I remember:\n$list")
+                ZeroKeyReply("Here's what I remember:\n" + memories.take(10).joinToString("\n") { "• ${it.fact}" })
             }
         }
 
-        // 3. Phone actions (instant & offline)
+        // 2. Direct phone actions & explicit "open Google/YouTube" commands ONLY
         tryPhoneCommand(clean, low)?.let { return@withContext it }
 
-        // 4. Quick arithmetic (e.g. "25 * 4", "what is 120 + 45")
+        // 3. Exact math calculator
         trySimpleMath(low)?.let { return@withContext it }
 
-        // 5. Optional custom local Ollama / OpenAI-compatible server (no cloud key needed)
-        if (settings.pcBridgeEnabled && settings.pcBridgeUrl.isNotBlank() &&
-            (low.startsWith("pc ") || low.startsWith("on my pc") || low.contains("on pc"))
-        ) {
+        // 4. Live weather analysis (Open-Meteo, free, no API key)
+        if (settings.webSearchEnabled && looksLikeWeatherQuery(low)) {
+            fetchWeatherAnalysis(clean, low)?.let { return@withContext it }
+        }
+
+        // 5. Multi-source web retrieval + AI analysis & synthesis (never opens Chrome!)
+        val shouldSearchWeb = settings.webSearchEnabled && looksLikeFactOrWebQuery(low, history)
+        val snippets = if (shouldSearchWeb) gatherWebSnippets(clean) else emptyList()
+        val sources = snippets.map { WebSource(title = it.title, uri = it.url) }.distinctBy { it.uri }.take(6)
+
+        // 6. Synthesize a thoughtful, direct Gemini-style answer via free LLM endpoint
+        val synthesized = synthesizeWithFreeLlm(
+            question = clean,
+            snippets = snippets,
+            settings = settings,
+            memories = memories,
+            history = history
+        )
+        if (!synthesized.isNullOrBlank()) {
             return@withContext ZeroKeyReply(
-                "Add a Gemini key for voice PC routing, or send the exact PC command from your PC bridge."
+                text = synthesized,
+                sources = sources,
+                searchQueries = if (snippets.isNotEmpty()) listOf(clean) else emptyList(),
+                toolLabel = if (snippets.isNotEmpty()) "Analyzed ${snippets.size} sources" else "Answered"
             )
         }
 
-        // 6. Live Free Online Web Search (DuckDuckGo Instant Answer + Wikipedia REST API)
-        if (settings.webSearchEnabled) {
-            val webReply = searchWebFree(clean)
-            if (webReply != null) return@withContext webReply
+        // 7. Bulletproof local extractive multi-source analyzer (NEVER opens browser!)
+        if (snippets.isNotEmpty()) {
+            val analyzed = analyzeSnippetsLocally(clean, snippets)
+            return@withContext ZeroKeyReply(
+                text = analyzed,
+                sources = sources,
+                searchQueries = listOf(clean),
+                toolLabel = "Analyzed ${snippets.size} sources"
+            )
         }
 
-        // 7. Helpful fallback offering instant Google Search open
-        phoneActions.openUrlOrSearch(clean, "google")
-        return@withContext ZeroKeyReply(
-            text = "I didn't find a short instant summary for \"$clean\", so I opened Google Search for you. Tip: add a free Gemini API key in Settings for full AI reasoning & Gemini Live voice.",
-            sources = listOf(
-                WebSource(
-                    title = "Google Search: $clean",
-                    uri = "https://www.google.com/search?q=${URLEncoder.encode(clean, "UTF-8")}"
-                )
-            ),
-            searchQueries = listOf(clean),
-            toolLabel = "Opened Google Search"
+        // 8. Pure offline fallback (no network at all)
+        ZeroKeyReply(
+            text = "I couldn't reach the web right now to analyze \"$clean\". Please check your internet connection and ask again—I'll answer right here without leaving the app.",
+            toolLabel = "Offline"
         )
     }
 
+    private fun looksLikeWeatherQuery(low: String): Boolean {
+        return listOf("weather", "temperature", "forecast", "rain in", "how hot", "how cold", "climate in")
+            .any { low.contains(it) }
+    }
+
+    private fun looksLikeFactOrWebQuery(low: String, history: List<ChatMessage>): Boolean {
+        // Skip web search only for pure chit-chat greetings or follow-ups to the previous turn
+        val pureChat = setOf(
+            "hi", "hello", "hey", "yo", "sup", "thanks", "thank you", "ok", "okay",
+            "cool", "nice", "good morning", "good afternoon", "good evening", "bye"
+        )
+        if (low in pureChat) return false
+        if (history.isNotEmpty() && low.length < 28 &&
+            listOf("tell me more", "shorter", "summarize", "explain simpler", "why?", "continue").any { low.startsWith(it) }
+        ) {
+            return false
+        }
+        return true
+    }
+
+    // ------------------------------------------------------------------
+    // Live Weather Analysis (Open-Meteo — 100% free, no API key)
+    // ------------------------------------------------------------------
+    private fun fetchWeatherAnalysis(raw: String, low: String): ZeroKeyReply? {
+        val city = Regex("(?:weather|temperature|forecast|rain|hot|cold)(?:\\s+like)?\\s+(?:in|at|for|of)\\s+([a-zA-Z\\s,]+)", RegexOption.IGNORE_CASE)
+            .find(raw)?.groupValues?.get(1)
+            ?.replace(Regex("\\b(today|tomorrow|now|right now|currently|please)\\b", RegexOption.IGNORE_CASE), "")
+            ?.trim(' ', '?', '.', ',')
+            .orEmpty()
+            .ifEmpty { return null }
+
+        return runCatching {
+            val geoEnc = URLEncoder.encode(city, "UTF-8")
+            val geoReq = Request.Builder()
+                .url("https://geocoding-api.open-meteo.com/v1/search?name=$geoEnc&count=1&format=json")
+                .get()
+                .build()
+            val place = client.newCall(geoReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                JSONObject(resp.body?.string().orEmpty()).optJSONArray("results")?.optJSONObject(0)
+            } ?: return null
+
+            val lat = place.getDouble("latitude")
+            val lon = place.getDouble("longitude")
+            val name = place.optString("name", city)
+            val country = place.optString("country", "")
+            val fullName = if (country.isNotBlank()) "$name, $country" else name
+
+            val wxUrl = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                "&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code" +
+                "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+                "&timezone=auto&forecast_days=2"
+            val wx = client.newCall(Request.Builder().url(wxUrl).get().build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                JSONObject(resp.body?.string().orEmpty())
+            } ?: return null
+
+            val cur = wx.optJSONObject("current") ?: return null
+            val temp = cur.optDouble("temperature_2m")
+            val feels = cur.optDouble("apparent_temperature")
+            val hum = cur.optInt("relative_humidity_2m")
+            val wind = cur.optDouble("wind_speed_10m")
+            val desc = weatherCodeToText(cur.optInt("weather_code", 0))
+
+            val daily = wx.optJSONObject("daily")
+            val hi = daily?.optJSONArray("temperature_2m_max")?.optDouble(0)
+            val lo = daily?.optJSONArray("temperature_2m_min")?.optDouble(0)
+            val rain = daily?.optJSONArray("precipitation_probability_max")?.optInt(0) ?: 0
+
+            val summary = buildString {
+                append("Right now in **$fullName**, it's **${temp.toInt()}°C** ($desc), feeling like ${feels.toInt()}°C.")
+                if (hi != null && lo != null) {
+                    append("\n• Today's range: ${lo.toInt()}°C – ${hi.toInt()}°C")
+                }
+                append("\n• Rain chance: $rain%  ·  Humidity: $hum%  ·  Wind: ${wind.toInt()} km/h")
+                append(
+                    when {
+                        rain >= 60 -> "\n\nTake an umbrella if you're heading out."
+                        temp >= 34 -> "\n\nIt's quite hot—stay hydrated."
+                        temp <= 12 -> "\n\nIt's chilly—grab a jacket."
+                        else -> "\n\nLooks comfortable outside."
+                    }
+                )
+            }
+
+            ZeroKeyReply(
+                text = summary,
+                sources = listOf(WebSource("Open-Meteo Live Weather", "https://open-meteo.com/")),
+                searchQueries = listOf("weather $fullName"),
+                toolLabel = "Live Weather"
+            )
+        }.getOrNull()
+    }
+
+    private fun weatherCodeToText(code: Int): String = when (code) {
+        0 -> "Clear sky"
+        1 -> "Mainly clear"
+        2 -> "Partly cloudy"
+        3 -> "Overcast"
+        45, 48 -> "Foggy"
+        51, 53, 55 -> "Light drizzle"
+        61, 63, 65 -> "Rain"
+        66, 67 -> "Freezing rain"
+        71, 73, 75, 77 -> "Snow"
+        80, 81, 82 -> "Rain showers"
+        85, 86 -> "Snow showers"
+        95, 96, 99 -> "Thunderstorm"
+        else -> "Variable conditions"
+    }
+
+    // ------------------------------------------------------------------
+    // Multi-Source Web Retrieval (DDG Lite + DDG Instant + Wikipedia)
+    // ------------------------------------------------------------------
+    private fun gatherWebSnippets(query: String): List<WebSnippet> {
+        val collected = mutableListOf<WebSnippet>()
+        val seenUrls = mutableSetOf<String>()
+
+        fun addUnique(s: WebSnippet) {
+            val cleanText = cleanHtml(s.snippet).trim()
+            val cleanTitle = cleanHtml(s.title).trim().ifEmpty { "Web Result" }
+            if (cleanText.length < 25) return
+            if (s.url.isNotBlank() && !seenUrls.add(s.url)) return
+            collected.add(WebSnippet(cleanTitle, s.url, cleanText))
+        }
+
+        // 1. DuckDuckGo Lite Search (real live web results for ANY query!)
+        runCatching {
+            val enc = URLEncoder.encode(query, "UTF-8")
+            val req = Request.Builder()
+                .url("https://lite.duckduckgo.com/lite/?q=$enc")
+                .header("User-Agent", userAgent)
+                .header("Accept-Language", "en-US,en;q=0.9")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use
+                val html = resp.body?.string().orEmpty()
+                parseDuckDuckGoLite(html).forEach(::addUnique)
+            }
+        }
+
+        // 2. DuckDuckGo Instant Answer JSON (great for concise facts)
+        runCatching {
+            val enc = URLEncoder.encode(query, "UTF-8")
+            val req = Request.Builder()
+                .url("https://api.duckduckgo.com/?q=$enc&format=json&no_html=1&skip_disambig=1")
+                .header("User-Agent", userAgent)
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use
+                val json = JSONObject(resp.body?.string().orEmpty())
+                val ans = json.optString("Answer").trim()
+                val abs = json.optString("AbstractText").trim()
+                val absUrl = json.optString("AbstractURL").trim()
+                val absSrc = json.optString("AbstractSource").trim().ifEmpty { "Reference" }
+                if (ans.isNotEmpty()) addUnique(WebSnippet("Direct Answer", absUrl, ans))
+                if (abs.isNotEmpty()) addUnique(WebSnippet(absSrc, absUrl, abs))
+            }
+        }
+
+        // 3. Wikipedia Search + Top Article Summary
+        if (collected.size < 5) {
+            runCatching {
+                val topic = query
+                    .replace(Regex("^(who is|who was|what is|what are|what was|tell me about|explain|define|how does|why does)\\s+", RegexOption.IGNORE_CASE), "")
+                    .trim(' ', '?', '.', '!')
+                    .ifEmpty { query }
+                val enc = URLEncoder.encode(topic, "UTF-8")
+                val req = Request.Builder()
+                    .url("https://en.wikipedia.org/w/api.php?action=opensearch&search=$enc&limit=2&namespace=0&format=json")
+                    .header("User-Agent", "AmsterVoiceAndroid/1.4 (https://github.com/gaikwadshambhuraje9-bot/amster-voice)")
+                    .get()
+                    .build()
+                val topTitle = client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    JSONArray(resp.body?.string().orEmpty()).optJSONArray(1)?.optString(0)?.takeIf { it.isNotBlank() }
+                } ?: return@runCatching
+
+                val titleEnc = URLEncoder.encode(topTitle.replace(' ', '_'), "UTF-8")
+                val sumReq = Request.Builder()
+                    .url("https://en.wikipedia.org/api/rest_v1/page/summary/$titleEnc")
+                    .header("User-Agent", "AmsterVoiceAndroid/1.4 (https://github.com/gaikwadshambhuraje9-bot/amster-voice)")
+                    .get()
+                    .build()
+                client.newCall(sumReq).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val obj = JSONObject(resp.body?.string().orEmpty())
+                    val extract = obj.optString("extract").trim()
+                    val url = obj.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page").orEmpty()
+                    if (extract.isNotEmpty()) {
+                        addUnique(WebSnippet("Wikipedia · $topTitle", url, extract))
+                    }
+                }
+            }
+        }
+
+        return collected.take(6)
+    }
+
+    private fun parseDuckDuckGoLite(html: String): List<WebSnippet> {
+        val linkRegex = Pattern.compile(
+            "<a[^>]*class=['\"]result-link['\"][^>]*href=['\"]([^'\"]+)['\"][^>]*>(.*?)</a>",
+            Pattern.DOTALL or Pattern.CASE_INSENSITIVE
+        )
+        val snippetRegex = Pattern.compile(
+            "<td[^>]*class=['\"]result-snippet['\"][^>]*>(.*?)</td>",
+            Pattern.DOTALL or Pattern.CASE_INSENSITIVE
+        )
+
+        val links = mutableListOf<Pair<String, String>>()
+        val lm = linkRegex.matcher(html)
+        while (lm.find() && links.size < 6) {
+            var url = lm.group(1).orEmpty()
+            val title = cleanHtml(lm.group(2).orEmpty())
+            // Unwrap DuckDuckGo redirect URLs (?uddg=...)
+            if (url.contains("uddg=")) {
+                val encoded = url.substringAfter("uddg=").substringBefore("&")
+                url = runCatching { URLDecoder.decode(encoded, "UTF-8") }.getOrDefault(url)
+            }
+            if (url.startsWith("//")) url = "https:$url"
+            if (url.startsWith("http")) links.add(url to title)
+        }
+
+        val snips = mutableListOf<String>()
+        val sm = snippetRegex.matcher(html)
+        while (sm.find() && snips.size < 6) {
+            snips.add(cleanHtml(sm.group(1).orEmpty()))
+        }
+
+        val results = mutableListOf<WebSnippet>()
+        val count = minOf(links.size, snips.size)
+        for (i in 0 until count) {
+            results.add(WebSnippet(links[i].second, links[i].first, snips[i]))
+        }
+        return results
+    }
+
+    // ------------------------------------------------------------------
+    // Free No-Key LLM Synthesis (Pollinations OpenAI-compatible API)
+    // ------------------------------------------------------------------
+    private fun synthesizeWithFreeLlm(
+        question: String,
+        snippets: List<WebSnippet>,
+        settings: AppSettings,
+        memories: List<MemoryItem>,
+        history: List<ChatMessage>
+    ): String? {
+        return runCatching {
+            val sysPrompt = buildString {
+                appendLine("You are ${settings.assistantName}, a smart, helpful AI assistant just like Google Gemini.")
+                if (settings.systemPersona.isNotBlank()) {
+                    appendLine(settings.systemPersona.trim())
+                }
+                appendLine("Rules:")
+                appendLine("- ANALYZE the provided web search snippets (if any) and give ONE clear, direct, synthesized answer.")
+                appendLine("- NEVER dump raw search results or tell the user to search Google themselves.")
+                appendLine("- Keep answers crisp, accurate, and easy to read or hear aloud (use brief bullet points only when helpful).")
+                appendLine("- Today's date: ${SimpleDateFormat("MMMM d, yyyy", Locale.getDefault()).format(Date())}.")
+                if (memories.isNotEmpty()) {
+                    appendLine("User memories:")
+                    memories.take(12).forEach { appendLine("- ${it.fact}") }
+                }
+            }.trim()
+
+            val messages = JSONArray()
+            messages.put(JSONObject().put("role", "system").put("content", sysPrompt))
+
+            history.filter { it.role == MessageRole.USER || it.role == MessageRole.ASSISTANT }
+                .takeLast(6)
+                .forEach { m ->
+                    messages.put(
+                        JSONObject()
+                            .put("role", if (m.role == MessageRole.USER) "user" else "assistant")
+                            .put("content", m.text.take(600))
+                    )
+                }
+
+            val userContent = if (snippets.isNotEmpty()) {
+                buildString {
+                    appendLine("Question: $question")
+                    appendLine()
+                    appendLine("Web sources retrieved for analysis:")
+                    snippets.forEachIndexed { idx, s ->
+                        appendLine("[${idx + 1}] ${s.title}: ${s.snippet.take(450)}")
+                    }
+                    appendLine()
+                    append("Analyze these sources and give a clear, synthesized direct answer.")
+                }
+            } else {
+                question
+            }
+            messages.put(JSONObject().put("role", "user").put("content", userContent))
+
+            val payload = JSONObject()
+                .put("model", "openai")
+                .put("messages", messages)
+                .put("temperature", 0.4)
+
+            val req = Request.Builder()
+                .url("https://text.pollinations.ai/openai/v1/chat/completions")
+                .header("Content-Type", "application/json")
+                .header("User-Agent", userAgent)
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val raw = resp.body?.string().orEmpty()
+                val json = JSONObject(raw)
+                val text = json.optJSONArray("choices")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("message")
+                    ?.optString("content")
+                    ?.trim()
+                    .orEmpty()
+                text.ifEmpty { null }
+            }
+        }.getOrNull()
+    }
+
+    // ------------------------------------------------------------------
+    // Built-In Extractive Multi-Source Analyzer (offline/fallback)
+    // ------------------------------------------------------------------
+    private fun analyzeSnippetsLocally(question: String, snippets: List<WebSnippet>): String {
+        val stopWords = setOf(
+            "the", "is", "are", "was", "were", "what", "who", "when", "where", "why", "how",
+            "and", "or", "for", "with", "about", "from", "that", "this", "can", "you", "tell",
+            "me", "give", "in", "on", "of", "to", "a", "an", "latest", "today", "now"
+        )
+        val qTerms = question.lowercase(Locale.getDefault())
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.length >= 3 && it !in stopWords }
+            .toSet()
+
+        val scored = mutableListOf<Pair<Double, String>>()
+        val seenNorm = mutableSetOf<String>()
+        snippets.forEachIndexed { idx, s ->
+            val sentences = s.snippet
+                .split(Regex("(?<=[.!?])\\s+"))
+                .map { it.trim() }
+                .filter { it.length in 35..320 }
+            sentences.forEachIndexed { sIdx, sentence ->
+                val norm = sentence.lowercase(Locale.getDefault()).replace(Regex("[^a-z0-9]"), "").take(60)
+                if (!seenNorm.add(norm)) return@forEachIndexed
+                val words = sentence.lowercase(Locale.getDefault()).split(Regex("[^a-z0-9]+")).toSet()
+                val overlap = qTerms.count { it in words }.toDouble()
+                val rankBonus = (snippets.size - idx) * 0.25 + (if (sIdx == 0) 0.4 else 0.0)
+                scored.add((overlap * 2.0 + rankBonus) to sentence)
+            }
+        }
+
+        val top = scored.sortedByDescending { it.first }.map { it.second }.take(4)
+        if (top.isEmpty()) {
+            return snippets.first().snippet
+        }
+        return buildString {
+            append(top.first())
+            if (top.size > 1) {
+                append("\n")
+                top.drop(1).forEach { append("\n• ").append(it) }
+            }
+        }
+    }
+
+    private fun cleanHtml(raw: String): String {
+        return raw
+            .replace(Regex("<[^>]+>"), " ")
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    // ------------------------------------------------------------------
+    // Safe Phone Commands (only opens browser when explicitly asked!)
+    // ------------------------------------------------------------------
     private fun tryPhoneCommand(raw: String, low: String): ZeroKeyReply? {
-        // Time & date
         if (low.contains("what time") || low == "time" || low.contains("current time")) {
             val now = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
             return ZeroKeyReply("It's $now.", toolLabel = "Clock")
@@ -147,8 +545,6 @@ class ZeroKeyAssistantEngine(
             val today = SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault()).format(Date())
             return ZeroKeyReply("Today is $today.", toolLabel = "Calendar")
         }
-
-        // Battery / device status
         if (low.contains("battery") || low.contains("device status") || low.contains("phone status")) {
             val st = phoneActions.getDeviceStatus()
             val pct = st.optInt("battery_percent", -1)
@@ -160,35 +556,25 @@ class ZeroKeyAssistantEngine(
                 toolLabel = "Device status"
             )
         }
-
-        // Flashlight
         if (low.contains("flashlight") || low.contains("torch")) {
             val enable = !low.contains("off") && !low.contains("disable")
             val res = phoneActions.toggleFlashlight(enable)
             return ZeroKeyReply(res.optString("message"), toolLabel = if (enable) "Flashlight ON" else "Flashlight OFF")
         }
-
-        // Volume
         Regex("(?:set\\s+)?(?:(media|alarm|ring|ringer)\\s+)?volume\\s+(?:to\\s+)?(\\d{1,3})").find(low)?.let { m ->
             val stream = m.groupValues[1].ifEmpty { "media" }
             val pct = m.groupValues[2].toIntOrNull()?.coerceIn(0, 100) ?: 50
-            val res = phoneActions.adjustVolume(pct, null, stream)
-            return ZeroKeyReply(res.optString("message"), toolLabel = "Volume $pct%")
+            return ZeroKeyReply(phoneActions.adjustVolume(pct, null, stream).optString("message"), toolLabel = "Volume $pct%")
         }
         if (low.contains("volume up") || low.contains("louder") || low.contains("increase volume")) {
-            val res = phoneActions.adjustVolume(null, 15, "media")
-            return ZeroKeyReply(res.optString("message"), toolLabel = "Volume +15%")
+            return ZeroKeyReply(phoneActions.adjustVolume(null, 15, "media").optString("message"), toolLabel = "Volume +15%")
         }
         if (low.contains("volume down") || low.contains("quieter") || low.contains("lower volume") || low.contains("decrease volume")) {
-            val res = phoneActions.adjustVolume(null, -15, "media")
-            return ZeroKeyReply(res.optString("message"), toolLabel = "Volume -15%")
+            return ZeroKeyReply(phoneActions.adjustVolume(null, -15, "media").optString("message"), toolLabel = "Volume -15%")
         }
         if (low == "mute" || low.contains("mute volume")) {
-            val res = phoneActions.adjustVolume(0, null, "media")
-            return ZeroKeyReply(res.optString("message"), toolLabel = "Muted")
+            return ZeroKeyReply(phoneActions.adjustVolume(0, null, "media").optString("message"), toolLabel = "Muted")
         }
-
-        // Media controls
         if (low in setOf("pause", "pause music", "stop music")) {
             return ZeroKeyReply(phoneActions.mediaControl("pause").optString("message"), toolLabel = "Media pause")
         }
@@ -203,11 +589,8 @@ class ZeroKeyAssistantEngine(
         }
         Regex("^play\\s+(.+)$", RegexOption.IGNORE_CASE).find(raw)?.let { m ->
             val q = m.groupValues[1].trim()
-            val res = phoneActions.playMedia(q)
-            return ZeroKeyReply(res.optString("message"), toolLabel = "Playing $q")
+            return ZeroKeyReply(phoneActions.playMedia(q).optString("message"), toolLabel = "Playing $q")
         }
-
-        // Timer (e.g., "set a 5 minute timer", "timer for 30 seconds", "set timer 1 hour")
         Regex("(?:timer|countdown).*?(\\d+)\\s*(second|sec|s|minute|min|m|hour|hr|h)").find(low)?.let { m ->
             val num = m.groupValues[1].toIntOrNull() ?: return@let
             val unit = m.groupValues[2]
@@ -216,63 +599,41 @@ class ZeroKeyAssistantEngine(
                 unit.startsWith("m") -> num * 60
                 else -> num
             }
-            val res = phoneActions.setTimer(secs)
-            return ZeroKeyReply(res.optString("message"), toolLabel = "Timer started")
+            return ZeroKeyReply(phoneActions.setTimer(secs).optString("message"), toolLabel = "Timer started")
         }
-
-        // Alarm (e.g., "set alarm for 7:30 am", "alarm 6 pm", "wake me up at 8")
         Regex("(?:alarm|wake me).*?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(low)?.let { m ->
             var h = m.groupValues[1].toIntOrNull() ?: return@let
             val min = m.groupValues[2].toIntOrNull() ?: 0
             val ampm = m.groupValues[3]
             if (ampm == "pm" && h in 1..11) h += 12
             if (ampm == "am" && h == 12) h = 0
-            val res = phoneActions.setAlarm(h, min)
-            return ZeroKeyReply(res.optString("message"), toolLabel = "Alarm set")
+            return ZeroKeyReply(phoneActions.setAlarm(h, min).optString("message"), toolLabel = "Alarm set")
         }
-
-        // Navigation / Maps
-        Regex("^(?:navigate to|directions to|take me to|where is)\\s+(.+)$", RegexOption.IGNORE_CASE)
+        Regex("^(?:navigate to|directions to|take me to)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(raw)?.let { m ->
                 val place = m.groupValues[1].trim()
-                val res = phoneActions.openUrlOrSearch(place, if (low.startsWith("where")) "maps" else "navigate")
-                return ZeroKeyReply(res.optString("message"), toolLabel = "Maps: $place")
+                return ZeroKeyReply(phoneActions.openUrlOrSearch(place, "navigate").optString("message"), toolLabel = "Maps: $place")
             }
-
-        // YouTube / Google search commands
-        Regex("^(?:search\\s+)?youtube\\s+(?:for\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(raw)?.let { m ->
+        // Only open browser when user EXPLICITLY says "open google/youtube/website"
+        Regex("^open\\s+youtube\\s+(?:for\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(raw)?.let { m ->
             val q = m.groupValues[1].trim()
-            val res = phoneActions.openUrlOrSearch(q, "youtube")
-            return ZeroKeyReply(res.optString("message"), toolLabel = "YouTube: $q")
+            return ZeroKeyReply(phoneActions.openUrlOrSearch(q, "youtube").optString("message"), toolLabel = "YouTube: $q")
         }
-        Regex("^(?:search google for|google|search web for)\\s+(.+)$", RegexOption.IGNORE_CASE).find(raw)?.let { m ->
+        Regex("^open\\s+google\\s+(?:for\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(raw)?.let { m ->
             val q = m.groupValues[1].trim()
-            val res = phoneActions.openUrlOrSearch(q, "google")
-            return ZeroKeyReply(
-                res.optString("message"),
-                sources = listOf(WebSource("Google: $q", "https://www.google.com/search?q=${URLEncoder.encode(q, "UTF-8")}")),
-                searchQueries = listOf(q),
-                toolLabel = "Google Search"
-            )
+            return ZeroKeyReply(phoneActions.openUrlOrSearch(q, "google").optString("message"), toolLabel = "Google: $q")
         }
-
-        // Dial / Draft message / Draft email (privacy-safe: opens pre-filled composer only)
         Regex("^(?:call|dial)\\s+([+\\d\\s-]{3,})$", RegexOption.IGNORE_CASE).find(raw)?.let { m ->
-            val res = phoneActions.dialNumber(m.groupValues[1])
-            return ZeroKeyReply(res.optString("message"), toolLabel = "Dialer draft")
+            return ZeroKeyReply(phoneActions.dialNumber(m.groupValues[1]).optString("message"), toolLabel = "Dialer draft")
         }
-        Regex("^(?:text|message|sms|draft a message|draft message)\\s+(.+)$", RegexOption.IGNORE_CASE)
+        Regex("^(?:draft a message|draft message|text|sms)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(raw)?.let { m ->
-                val res = phoneActions.draftMessage(text = m.groupValues[1].trim())
-                return ZeroKeyReply(res.optString("message"), toolLabel = "SMS draft")
+                return ZeroKeyReply(phoneActions.draftMessage(text = m.groupValues[1].trim()).optString("message"), toolLabel = "SMS draft")
             }
-        Regex("^(?:draft an email|draft email|email)\\s+(.+)$", RegexOption.IGNORE_CASE)
+        Regex("^(?:draft an email|draft email)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(raw)?.let { m ->
-                val res = phoneActions.draftEmail(subject = "Message from Amster", body = m.groupValues[1].trim())
-                return ZeroKeyReply(res.optString("message"), toolLabel = "Email draft")
+                return ZeroKeyReply(phoneActions.draftEmail(subject = "Message from Amshu", body = m.groupValues[1].trim()).optString("message"), toolLabel = "Email draft")
             }
-
-        // Settings panels
         if (low.startsWith("open ") && low.contains("setting")) {
             val panel = when {
                 low.contains("wifi") || low.contains("wi-fi") -> "wifi"
@@ -287,20 +648,16 @@ class ZeroKeyAssistantEngine(
             }
             return ZeroKeyReply(phoneActions.openSettings(panel).optString("message"), toolLabel = "Settings")
         }
-
-        // Open any installed app ("open youtube", "launch spotify")
-        Regex("^(?:open|launch|start)\\s+(.+)$", RegexOption.IGNORE_CASE).find(raw)?.let { m ->
+        Regex("^(?:open|launch)\\s+(.+)$", RegexOption.IGNORE_CASE).find(raw)?.let { m ->
             val target = m.groupValues[1].trim()
             if (target.startsWith("http", true) || (target.contains(".") && !target.contains(" "))) {
-                val res = phoneActions.openUrlOrSearch(target, "url")
-                return ZeroKeyReply(res.optString("message"), toolLabel = "Opened link")
+                return ZeroKeyReply(phoneActions.openUrlOrSearch(target, "url").optString("message"), toolLabel = "Opened link")
             }
             val res = phoneActions.openApp(target)
             if (res.optBoolean("ok")) {
                 return ZeroKeyReply(res.optString("message"), toolLabel = "Opened $target")
             }
         }
-
         return null
     }
 
@@ -311,12 +668,11 @@ class ZeroKeyAssistantEngine(
             .replace("calculate", "")
             .replace("times", "*")
             .replace("multiplied by", "*")
-            .replace("x", "*")
             .replace("divided by", "/")
             .replace("plus", "+")
             .replace("minus", "-")
             .trim()
-        val matcher = Pattern.compile("^(-?\\d+(?:\\.\\d+)?)\\s*([+\\-*/])\\s*(-?\\d+(?:\\.\\d+)?)$")
+        val matcher = Pattern.compile("^(-?\\d+(?:\\.\\d+)?)\\s*([+\\-*/x])\\s*(-?\\d+(?:\\.\\d+)?)$")
             .matcher(cleaned)
         if (!matcher.matches()) return null
         val a = matcher.group(1)?.toDoubleOrNull() ?: return null
@@ -325,103 +681,12 @@ class ZeroKeyAssistantEngine(
         val ans = when (op) {
             "+" -> a + b
             "-" -> a - b
-            "*" -> a * b
+            "*", "x" -> a * b
             "/" -> if (b == 0.0) return ZeroKeyReply("Can't divide by zero.") else a / b
             else -> return null
         }
-        val formatted = if (ans % 1.0 == 0.0) ans.toLong().toString() else String.format(Locale.US, "%.4f", ans).trimEnd('0').trimEnd('.')
-        return ZeroKeyReply("The answer is $formatted.", toolLabel = "Calculator")
-    }
-
-    /**
-     * Queries DuckDuckGo Instant Answer API and Wikipedia Summary/Search API —
-     * both free, fast, HTTPS, and require zero API keys!
-     */
-    private fun searchWebFree(query: String): ZeroKeyReply? {
-        val cleanTopic = query
-            .replace(Regex("^(who is|who was|what is|what are|what was|tell me about|explain|define|search for|search|find)\\s+", RegexOption.IGNORE_CASE), "")
-            .trim(' ', '?', '.', '!')
-            .ifEmpty { query.trim() }
-
-        // 1. Try DuckDuckGo Instant Answer API
-        runCatching {
-            val enc = URLEncoder.encode(cleanTopic, "UTF-8")
-            val req = Request.Builder()
-                .url("https://api.duckduckgo.com/?q=$enc&format=json&no_html=1&skip_disambig=1")
-                .header("User-Agent", "AmsterVoiceAndroid/1.3")
-                .get()
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use
-                val json = JSONObject(resp.body?.string().orEmpty())
-                val answer = json.optString("Answer").trim()
-                val abs = json.optString("AbstractText").trim()
-                val absUrl = json.optString("AbstractURL").trim()
-                val absSrc = json.optString("AbstractSource").trim().ifEmpty { "DuckDuckGo" }
-                val text = when {
-                    answer.isNotEmpty() -> answer
-                    abs.isNotEmpty() -> abs
-                    else -> ""
-                }
-                if (text.isNotEmpty()) {
-                    val sources = mutableListOf<WebSource>()
-                    if (absUrl.isNotEmpty()) sources.add(WebSource(absSrc, absUrl))
-                    sources.add(
-                        WebSource("Search Google", "https://www.google.com/search?q=${URLEncoder.encode(query, "UTF-8")}")
-                    )
-                    return ZeroKeyReply(
-                        text = text,
-                        sources = sources,
-                        searchQueries = listOf(cleanTopic),
-                        toolLabel = "Web Answer"
-                    )
-                }
-            }
-        }
-
-        // 2. Try Wikipedia Open Search + Summary REST API
-        runCatching {
-            val enc = URLEncoder.encode(cleanTopic, "UTF-8")
-            val searchReq = Request.Builder()
-                .url("https://en.wikipedia.org/w/api.php?action=opensearch&search=$enc&limit=2&namespace=0&format=json")
-                .header("User-Agent", "AmsterVoiceAndroid/1.3 (https://github.com/gaikwadshambhuraje9-bot/amster-voice)")
-                .get()
-                .build()
-            val topTitle = client.newCall(searchReq).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                val arr = JSONArray(resp.body?.string().orEmpty())
-                arr.optJSONArray(1)?.optString(0)?.takeIf { it.isNotBlank() }
-            } ?: return@runCatching
-
-            val titleEnc = URLEncoder.encode(topTitle.replace(' ', '_'), "UTF-8")
-            val sumReq = Request.Builder()
-                .url("https://en.wikipedia.org/api/rest_v1/page/summary/$titleEnc")
-                .header("User-Agent", "AmsterVoiceAndroid/1.3 (https://github.com/gaikwadshambhuraje9-bot/amster-voice)")
-                .get()
-                .build()
-            client.newCall(sumReq).execute().use { resp ->
-                if (!resp.isSuccessful) return@use
-                val obj = JSONObject(resp.body?.string().orEmpty())
-                val extract = obj.optString("extract").trim()
-                val pageUrl = obj.optJSONObject("content_urls")
-                    ?.optJSONObject("desktop")
-                    ?.optString("page")
-                    .orEmpty()
-                if (extract.isNotEmpty()) {
-                    val sources = buildList {
-                        if (pageUrl.isNotEmpty()) add(WebSource("Wikipedia · $topTitle", pageUrl))
-                        add(WebSource("Google: $query", "https://www.google.com/search?q=${URLEncoder.encode(query, "UTF-8")}"))
-                    }
-                    return ZeroKeyReply(
-                        text = extract,
-                        sources = sources,
-                        searchQueries = listOf(topTitle),
-                        toolLabel = "Wikipedia"
-                    )
-                }
-            }
-        }
-
-        return null
+        val formatted = if (ans % 1.0 == 0.0) ans.toLong().toString()
+        else String.format(Locale.US, "%.4f", ans).trimEnd('0').trimEnd('.')
+        return ZeroKeyReply("The answer is **$formatted**.", toolLabel = "Calculator")
     }
 }

@@ -1,18 +1,15 @@
-# Amster Voice — Privacy-First Android Assistant (Gemini Live)
+# Amshu — Privacy-First Android AI Assistant
 
-A Gemini-inspired native Android voice assistant built with **Kotlin + Jetpack Compose + Gemini Live API (`BidiGenerateContent` WebSocket)**. Designed to run on virtually **all Android phones (Android 7.0 – 15+ / API 24–35)** with Gemini-style phone controls while strictly protecting your private data.
+A Gemini-inspired native Android voice & search assistant built with **Kotlin + Jetpack Compose**, designed to run on virtually **all Android phones (Android 7.0 – 15+ / API 24–35)** with real in-app web analysis, Gemini-style phone controls, and strict privacy protection.
 
 ## Features
 
-- **Gemini-Style Search & AI Home** — clean obsidian UI with signature blue/violet/rose sparkle accents, suggestion prompt chips, floating `Ask Amster` bar, and rich conversational feed with **live Google Search grounding & clickable source links**.
-- **Full-Screen Live Voice Orb** — tap the Live button (or say your wake word) to open the reactive glowing orb with real-time 2-way voice, live captions, barge-in, mute, and camera vision.
-- **Only Listens When Called (Standby & Wake Word)** — mic stays **100% off** in Standby by default. Optionally enable **Wake Mode** (*"Hey Amster"*, *"Ok Amster"*, customizable) using Android's local `SpeechRecognizer` so nothing streams to Gemini until you call it.
-- **Universal Android Compatibility (API 24+)** — Android 7.0 – 15+, responsive layout for small/tall phones, tablets, and landscape; automatic Bluetooth/wired headset vs speakerphone routing; safe mic fallback for budget/OEM chips; universal PNG + adaptive launcher icons.
-- **System-Wide Access (Like Gemini)** — set as your **Default Digital Assistant** (`ACTION_ASSIST` / `VOICE_COMMAND` / `VOICE_ASSIST`) or add the **Amster Quick Settings Tile** to launch from any app.
-- **Live Camera Vision & Photo Attach** — CameraX frame streaming + gallery photo picker (only user-selected photos).
-- **Safe Phone Controls + Privacy Shield** — voice control for everyday phone actions without requesting invasive permissions.
-- **Memory, Chat History & Encrypted Settings** — encrypted API key storage (`EncryptedSharedPreferences`), editable assistant name/persona, selectable Gemini Live voices, persistent local chat transcripts, and voice-managed memories (*"Remember that…"* / *"Forget…"*).
-- **Optional Remote PC Control** — connect to a compatible local Wi-Fi PC bridge over LAN (`X-Amster-Token`).
+- **In-App Search & AI Analysis (No Browser Redirects!)** — ask any question and **Amshu** pulls multiple live sources (DuckDuckGo Lite + Instant Answer + Wikipedia + Open-Meteo Live Weather), **analyzes and synthesizes** a direct answer right inside the app, and shows clickable source links underneath.
+- **Gemini-Style Search & AI UI** — clean obsidian interface with sparkle accents, suggestion prompt cards, floating `Ask Amshu` bar, and rich conversational history with follow-up context.
+- **Full-Screen Live Voice Orb** — tap the Live button (or say *"Hey Amshu"*) to open the reactive glowing orb with voice input/output, live captions, barge-in, mute, and camera vision.
+- **Only Listens When Called (Standby + Optional Wake Word)** — mic stays **100% off** in Standby by default. Optionally enable **Wake Mode** (*"Hey Amshu"*, *"Ok Amshu"*) using Android's local `SpeechRecognizer`.
+- **Universal Android Compatibility (API 24+)** — responsive layout across small/tall phones, tablets, and landscape; automatic Bluetooth/wired headset routing; brand-new custom **Amshu** PNG + adaptive launcher icons.
+- **System-Wide Access & Privacy Shield** — set as your **Default Digital Assistant** or add the **Amshu Quick Settings Tile**; safe phone controls only (zero reading of SMS, contacts, call logs, notifications, emails, or gallery).
 
 ## Privacy Shield
 
@@ -30,8 +27,8 @@ A Gemini-inspired native Android voice assistant built with **Kotlin + Jetpack C
 
 ### Option A — Direct APK Download (Recommended)
 1. Go to the **[Releases](https://github.com/gaikwadshambhuraje9-bot/amster-voice/releases/latest)** page.
-2. Download **`Amster-Voice-v1.3.0.apk`** and tap it to install (Android 7.0+).
-3. Open **Amster** — it works **immediately with NO API key required!**
+2. Download **`Amshu-v1.4.0.apk`** and tap it to install (Android 7.0+).
+3. Open **Amshu** — it works **immediately with NO API key required!**
 
 ### Option B — Build in Android Studio
 1. Open **Android Studio** (Ladybug / 2024.2 or newer).

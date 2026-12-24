@@ -27,7 +27,7 @@ class WakeWordListener(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var shouldRun = false
-    private var wakePhrases: List<String> = listOf("hey amster", "ok amster", "okay amster", "amster")
+    private var wakePhrases: List<String> = listOf("hey amshu", "ok amshu", "okay amshu", "amshu")
 
     fun setWakePhrases(csv: String) {
         val parsed = csv.split(",")

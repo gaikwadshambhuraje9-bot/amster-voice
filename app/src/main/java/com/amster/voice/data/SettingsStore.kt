@@ -38,11 +38,17 @@ class SettingsStore(context: Context) {
         return AppSettings(
             apiKey = prefs.getString(KEY_API_KEY, defaults.apiKey) ?: defaults.apiKey,
             modelId = prefs.getString(KEY_MODEL_ID, defaults.modelId) ?: defaults.modelId,
+            chatModelId = prefs.getString(KEY_CHAT_MODEL_ID, defaults.chatModelId)
+                ?: defaults.chatModelId,
             assistantName = prefs.getString(KEY_ASSISTANT_NAME, defaults.assistantName)
                 ?: defaults.assistantName,
             voiceName = prefs.getString(KEY_VOICE_NAME, defaults.voiceName) ?: defaults.voiceName,
             systemPersona = prefs.getString(KEY_PERSONA, defaults.systemPersona)
                 ?: defaults.systemPersona,
+            webSearchEnabled = prefs.getBoolean(KEY_WEB_SEARCH, defaults.webSearchEnabled),
+            wakeWordEnabled = prefs.getBoolean(KEY_WAKE_ENABLED, defaults.wakeWordEnabled),
+            wakePhrases = prefs.getString(KEY_WAKE_PHRASES, defaults.wakePhrases)
+                ?: defaults.wakePhrases,
             pcBridgeEnabled = prefs.getBoolean(KEY_PC_ENABLED, defaults.pcBridgeEnabled),
             pcBridgeUrl = prefs.getString(KEY_PC_URL, defaults.pcBridgeUrl) ?: defaults.pcBridgeUrl,
             pcBridgeToken = prefs.getString(KEY_PC_TOKEN, defaults.pcBridgeToken)
@@ -67,9 +73,13 @@ class SettingsStore(context: Context) {
         prefs.edit()
             .putString(KEY_API_KEY, settings.apiKey.trim())
             .putString(KEY_MODEL_ID, settings.modelId.trim().ifEmpty { ModelPreset.GEMINI_4_LIVE.modelId })
+            .putString(KEY_CHAT_MODEL_ID, settings.chatModelId.trim().ifEmpty { ChatModelPreset.GEMINI_25_FLASH.modelId })
             .putString(KEY_ASSISTANT_NAME, settings.assistantName.trim().ifEmpty { "Amster" })
             .putString(KEY_VOICE_NAME, settings.voiceName.trim().ifEmpty { VoicePreset.CHARON.apiName })
             .putString(KEY_PERSONA, settings.systemPersona.trim())
+            .putBoolean(KEY_WEB_SEARCH, settings.webSearchEnabled)
+            .putBoolean(KEY_WAKE_ENABLED, settings.wakeWordEnabled)
+            .putString(KEY_WAKE_PHRASES, settings.wakePhrases.trim().ifEmpty { "hey amster, ok amster, amster" })
             .putBoolean(KEY_PC_ENABLED, settings.pcBridgeEnabled)
             .putString(KEY_PC_URL, settings.pcBridgeUrl.trim().trimEnd('/'))
             .putString(KEY_PC_TOKEN, settings.pcBridgeToken.trim())
@@ -84,9 +94,13 @@ class SettingsStore(context: Context) {
     private companion object {
         const val KEY_API_KEY = "gemini_api_key"
         const val KEY_MODEL_ID = "gemini_model_id"
+        const val KEY_CHAT_MODEL_ID = "gemini_chat_model_id"
         const val KEY_ASSISTANT_NAME = "assistant_name"
         const val KEY_VOICE_NAME = "voice_name"
         const val KEY_PERSONA = "system_persona"
+        const val KEY_WEB_SEARCH = "web_search_enabled"
+        const val KEY_WAKE_ENABLED = "wake_word_enabled"
+        const val KEY_WAKE_PHRASES = "wake_phrases"
         const val KEY_PC_ENABLED = "pc_bridge_enabled"
         const val KEY_PC_URL = "pc_bridge_url"
         const val KEY_PC_TOKEN = "pc_bridge_token"

@@ -33,6 +33,7 @@ interface GeminiLiveListener {
     fun onInterrupted()
     fun onTurnComplete()
     fun onToolCalls(calls: List<ToolFunctionCall>)
+    fun onGroundingSources(sources: List<com.amster.voice.data.WebSource>) {}
     fun onGoAway(timeLeft: String)
     fun onDisconnected(reason: String, isError: Boolean)
 }
@@ -294,6 +295,19 @@ class GeminiLiveClient(
             if (sc.optBoolean("turnComplete", false)) {
                 listener.onTurnComplete()
             }
+
+            sc.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")?.let { chunks ->
+                val sources = mutableListOf<com.amster.voice.data.WebSource>()
+                for (i in 0 until chunks.length()) {
+                    val web = chunks.getJSONObject(i).optJSONObject("web") ?: continue
+                    val uri = web.optString("uri").trim()
+                    val title = web.optString("title").trim().ifEmpty { uri }
+                    if (uri.isNotEmpty()) {
+                        sources.add(com.amster.voice.data.WebSource(title = title, uri = uri))
+                    }
+                }
+                if (sources.isNotEmpty()) listener.onGroundingSources(sources)
+            }
         }
     }
 
@@ -434,6 +448,12 @@ class GeminiLiveClient(
                 )
         }
 
+        val toolsArray = JSONArray()
+        if (settings.webSearchEnabled) {
+            toolsArray.put(JSONObject().put("googleSearch", JSONObject()))
+        }
+        toolsArray.put(JSONObject().put("functionDeclarations", functionDeclarations))
+
         val setup = JSONObject()
             .put("model", normalizedModel)
             .put(
@@ -460,12 +480,7 @@ class GeminiLiveClient(
                     JSONArray().put(JSONObject().put("text", instructionText))
                 )
             )
-            .put(
-                "tools",
-                JSONArray().put(
-                    JSONObject().put("functionDeclarations", functionDeclarations)
-                )
-            )
+            .put("tools", toolsArray)
 
         return JSONObject().put("setup", setup)
     }

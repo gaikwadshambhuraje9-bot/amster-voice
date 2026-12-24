@@ -4,8 +4,10 @@ A Gemini-inspired native Android voice assistant built with **Kotlin + Jetpack C
 
 ## Features
 
-- **Full-Screen Glowing Voice Orb & Live Transcript** — reactive audio visualizer, natural barge-in (interrupt anytime), live captions, mute, and typed input.
-- **Universal Android Compatibility (API 24+)** — responsive layout for small/tall phones, tablets, and landscape; automatic Bluetooth/wired headset vs speakerphone routing; safe mic fallback for budget/OEM chips; universal PNG + adaptive launcher icons.
+- **Gemini-Style Search & AI Home** — clean obsidian UI with signature blue/violet/rose sparkle accents, suggestion prompt chips, floating `Ask Amster` bar, and rich conversational feed with **live Google Search grounding & clickable source links**.
+- **Full-Screen Live Voice Orb** — tap the Live button (or say your wake word) to open the reactive glowing orb with real-time 2-way voice, live captions, barge-in, mute, and camera vision.
+- **Only Listens When Called (Standby & Wake Word)** — mic stays **100% off** in Standby by default. Optionally enable **Wake Mode** (*"Hey Amster"*, *"Ok Amster"*, customizable) using Android's local `SpeechRecognizer` so nothing streams to Gemini until you call it.
+- **Universal Android Compatibility (API 24+)** — Android 7.0 – 15+, responsive layout for small/tall phones, tablets, and landscape; automatic Bluetooth/wired headset vs speakerphone routing; safe mic fallback for budget/OEM chips; universal PNG + adaptive launcher icons.
 - **System-Wide Access (Like Gemini)** — set as your **Default Digital Assistant** (`ACTION_ASSIST` / `VOICE_COMMAND` / `VOICE_ASSIST`) or add the **Amster Quick Settings Tile** to launch from any app.
 - **Live Camera Vision & Photo Attach** — CameraX frame streaming + gallery photo picker (only user-selected photos).
 - **Safe Phone Controls + Privacy Shield** — voice control for everyday phone actions without requesting invasive permissions.

@@ -113,6 +113,12 @@ class HistoryAndMemoryStore(context: Context) {
                 .put("updatedAt", conv.updatedAt)
             val msgs = JSONArray()
             conv.messages.forEach { msg ->
+                val srcArr = JSONArray()
+                msg.sources.forEach { s ->
+                    srcArr.put(JSONObject().put("title", s.title).put("uri", s.uri))
+                }
+                val qArr = JSONArray()
+                msg.searchQueries.forEach { qArr.put(it) }
                 msgs.put(
                     JSONObject()
                         .put("id", msg.id)
@@ -120,6 +126,8 @@ class HistoryAndMemoryStore(context: Context) {
                         .put("text", msg.text)
                         .put("timestamp", msg.timestamp)
                         .put("hasImage", msg.hasImage)
+                        .put("sources", srcArr)
+                        .put("searchQueries", qArr)
                 )
             }
             obj.put("messages", msgs)
@@ -156,13 +164,32 @@ class HistoryAndMemoryStore(context: Context) {
                             val role = runCatching {
                                 MessageRole.valueOf(m.optString("role", MessageRole.ASSISTANT.name))
                             }.getOrDefault(MessageRole.ASSISTANT)
+                            val srcJson = m.optJSONArray("sources") ?: JSONArray()
+                            val srcs = buildList {
+                                for (k in 0 until srcJson.length()) {
+                                    val s = srcJson.getJSONObject(k)
+                                    val uri = s.optString("uri")
+                                    if (uri.isNotBlank()) {
+                                        add(WebSource(title = s.optString("title", uri), uri = uri))
+                                    }
+                                }
+                            }
+                            val qJson = m.optJSONArray("searchQueries") ?: JSONArray()
+                            val queries = buildList {
+                                for (k in 0 until qJson.length()) {
+                                    val q = qJson.optString(k)
+                                    if (q.isNotBlank()) add(q)
+                                }
+                            }
                             add(
                                 ChatMessage(
                                     id = m.optString("id"),
                                     role = role,
                                     text = m.optString("text"),
                                     timestamp = m.optLong("timestamp", System.currentTimeMillis()),
-                                    hasImage = m.optBoolean("hasImage", false)
+                                    hasImage = m.optBoolean("hasImage", false),
+                                    sources = srcs,
+                                    searchQueries = queries
                                 )
                             )
                         }

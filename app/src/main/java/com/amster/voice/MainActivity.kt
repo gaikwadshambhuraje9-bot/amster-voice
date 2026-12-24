@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -20,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.amster.voice.data.LivePhase
 import com.amster.voice.system.AmsterTileService
 import com.amster.voice.ui.screens.HistoryMemoryScreen
@@ -32,6 +32,7 @@ private enum class AppScreen { HOME, HISTORY, SETTINGS }
 
 class MainActivity : ComponentActivity() {
 
+    private val vm: AssistantViewModel by viewModels()
     private var assistTriggerCount = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,7 +46,6 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             AmsterTheme {
-                val vm: AssistantViewModel = viewModel()
                 val settings by vm.settings.collectAsState()
                 val uiState by vm.uiState.collectAsState()
                 val activeConversation by vm.activeConversation.collectAsState()
@@ -54,11 +54,19 @@ class MainActivity : ComponentActivity() {
                 val trigger by assistTriggerCount
 
                 var screen by remember { mutableStateOf(AppScreen.HOME) }
+                var pendingAction by remember { mutableStateOf<String?>(null) }
 
                 val audioPermissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()
                 ) { granted ->
-                    if (granted) vm.toggleSession()
+                    vm.updateMicPermission(granted)
+                    if (granted) {
+                        when (pendingAction) {
+                            "wake" -> vm.toggleWakeWord()
+                            else -> vm.startLiveSession()
+                        }
+                    }
+                    pendingAction = null
                 }
 
                 val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -73,6 +81,14 @@ class MainActivity : ComponentActivity() {
                     uri?.let { vm.attachPhotoFromUri(it) }
                 }
 
+                LaunchedEffect(Unit) {
+                    val hasMic = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    vm.updateMicPermission(hasMic)
+                }
+
                 // Auto-start listening when launched via Quick Settings tile or phone Assistant gesture
                 LaunchedEffect(trigger) {
                     if (trigger > 0) {
@@ -82,8 +98,9 @@ class MainActivity : ComponentActivity() {
                             Manifest.permission.RECORD_AUDIO
                         ) == PackageManager.PERMISSION_GRANTED
                         if (hasMic && (uiState.phase == LivePhase.DISCONNECTED || uiState.phase == LivePhase.ERROR)) {
-                            vm.startSession()
+                            vm.startLiveSession()
                         } else if (!hasMic) {
+                            pendingAction = "live"
                             audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     }
@@ -94,18 +111,34 @@ class MainActivity : ComponentActivity() {
                         settings = settings,
                         uiState = uiState,
                         messages = activeConversation.messages,
-                        onOrbOrCallTap = {
+                        onStartLive = {
                             val hasMic = ContextCompat.checkSelfPermission(
                                 this,
                                 Manifest.permission.RECORD_AUDIO
                             ) == PackageManager.PERMISSION_GRANTED
                             if (hasMic) {
-                                vm.toggleSession()
+                                vm.updateMicPermission(true)
+                                vm.startLiveSession()
                             } else {
+                                pendingAction = "live"
                                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
+                        onEndLive = vm::endLiveSession,
+                        onMinimizeLive = vm::minimizeLiveOverlay,
                         onToggleMute = vm::toggleMute,
+                        onToggleWakeWord = {
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                this,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic || settings.wakeWordEnabled) {
+                                vm.toggleWakeWord()
+                            } else {
+                                pendingAction = "wake"
+                                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
                         onToggleCamera = {
                             if (uiState.isCameraOpen) {
                                 vm.setCameraOpen(false)
@@ -166,6 +199,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val hasMic = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        vm.updateMicPermission(hasMic)
+        vm.onForegroundChanged(true)
+    }
+
+    override fun onPause() {
+        vm.onForegroundChanged(false)
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {

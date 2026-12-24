@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amster.voice.data.AppSettings
+import com.amster.voice.data.ChatModelPreset
 import com.amster.voice.data.ModelPreset
 import com.amster.voice.data.VoicePreset
 import com.amster.voice.ui.theme.AmsterColors
@@ -64,6 +65,10 @@ fun SettingsScreen(
     var apiKey by remember(current) { mutableStateOf(current.apiKey) }
     var showKey by remember { mutableStateOf(false) }
     var modelId by remember(current) { mutableStateOf(current.modelId) }
+    var chatModelId by remember(current) { mutableStateOf(current.chatModelId) }
+    var webSearchEnabled by remember(current) { mutableStateOf(current.webSearchEnabled) }
+    var wakeWordEnabled by remember(current) { mutableStateOf(current.wakeWordEnabled) }
+    var wakePhrases by remember(current) { mutableStateOf(current.wakePhrases) }
     var assistantName by remember(current) { mutableStateOf(current.assistantName) }
     var voiceName by remember(current) { mutableStateOf(current.voiceName) }
     var persona by remember(current) { mutableStateOf(current.systemPersona) }
@@ -114,6 +119,10 @@ fun SettingsScreen(
                         current.copy(
                             apiKey = apiKey,
                             modelId = modelId,
+                            chatModelId = chatModelId,
+                            webSearchEnabled = webSearchEnabled,
+                            wakeWordEnabled = wakeWordEnabled,
+                            wakePhrases = wakePhrases,
                             assistantName = assistantName,
                             voiceName = voiceName,
                             systemPersona = persona,
@@ -195,10 +204,95 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = modelId,
                     onValueChange = { modelId = it },
-                    label = { Text("Model ID (editable)") },
+                    label = { Text("Live Model ID (editable)") },
                     singleLine = true,
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Section: Online Search & Chat AI
+            SettingsCard("Online Search & Chat") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Google Search Grounding", color = AmsterColors.TextPrimary, fontSize = 14.sp)
+                        Text(
+                            "Live web results & clickable sources in chat and voice",
+                            color = AmsterColors.TextMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = webSearchEnabled,
+                        onCheckedChange = { webSearchEnabled = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = AmsterColors.Cyan)
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ChatModelPreset.entries.forEach { preset ->
+                        FilterChip(
+                            selected = chatModelId.equals(preset.modelId, ignoreCase = true),
+                            onClick = { chatModelId = preset.modelId },
+                            label = { Text(preset.label, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AmsterColors.Cyan.copy(alpha = 0.22f),
+                                selectedLabelColor = AmsterColors.Cyan
+                            )
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = chatModelId,
+                    onValueChange = { chatModelId = it },
+                    label = { Text("Search / Chat Model ID") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Section: Wake Word (Only listen when called)
+            SettingsCard("Wake Word (Only Listen When Called)") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Hands-Free Wake Word", color = AmsterColors.TextPrimary, fontSize = 14.sp)
+                        Text(
+                            "Off = mic stays 100% off until you tap Live or the tile",
+                            color = AmsterColors.TextMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = wakeWordEnabled,
+                        onCheckedChange = { wakeWordEnabled = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = AmsterColors.Cyan)
+                    )
+                }
+                OutlinedTextField(
+                    value = wakePhrases,
+                    onValueChange = { wakePhrases = it },
+                    label = { Text("Wake Phrases (comma separated)") },
+                    placeholder = { Text("hey amster, ok amster, amster") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "Uses Android's local SpeechRecognizer while on-screen. Nothing is sent to Gemini until you say your wake phrase.",
+                    color = AmsterColors.TextMuted,
+                    fontSize = 11.sp
                 )
             }
 

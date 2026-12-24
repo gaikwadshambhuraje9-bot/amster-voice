@@ -19,7 +19,7 @@ enum class VoicePreset(val apiName: String, val label: String, val tone: String)
 }
 
 enum class ModelPreset(val modelId: String, val label: String, val note: String) {
-    GEMINI_4_LIVE("gemini-4-live", "Gemini 4 Live", "Latest flagship (recommended)"),
+    GEMINI_4_LIVE("gemini-4-live", "Gemini 4 Live", "Latest flagship voice & vision"),
     GEMINI_LIVE_1("gemini-live-1", "Gemini Live 1", "Stable production voice agent"),
     GEMINI_38_LIVE("gemini-3.8-live", "Gemini 3.8 Live", "Low-latency voice & vision"),
     GEMINI_25_FLASH_AUDIO(
@@ -29,12 +29,22 @@ enum class ModelPreset(val modelId: String, val label: String, val note: String)
     )
 }
 
+enum class ChatModelPreset(val modelId: String, val label: String) {
+    GEMINI_25_FLASH("gemini-2.5-flash", "Gemini 2.5 Flash"),
+    GEMINI_25_PRO("gemini-2.5-pro", "Gemini 2.5 Pro"),
+    GEMINI_20_FLASH("gemini-2.0-flash", "Gemini 2.0 Flash")
+}
+
 data class AppSettings(
     val apiKey: String = "",
     val modelId: String = ModelPreset.GEMINI_4_LIVE.modelId,
+    val chatModelId: String = ChatModelPreset.GEMINI_25_FLASH.modelId,
     val assistantName: String = "Amster",
     val voiceName: String = VoicePreset.CHARON.apiName,
-    val systemPersona: String = "You are a witty, sharp, ultra-helpful personal voice assistant. Keep spoken replies concise, natural, and conversational unless the user asks for depth.",
+    val systemPersona: String = "You are a witty, sharp, ultra-helpful personal AI assistant like Gemini. Use Google Search whenever a question asks for live, current, factual, news, weather, sports, or web info. Keep spoken replies concise and natural; give rich, clear answers in chat.",
+    val webSearchEnabled: Boolean = true,
+    val wakeWordEnabled: Boolean = false,
+    val wakePhrases: String = "hey amster, ok amster, okay amster, amster",
     val pcBridgeEnabled: Boolean = true,
     val pcBridgeUrl: String = "",
     val pcBridgeToken: String = "",
@@ -44,6 +54,11 @@ data class AppSettings(
     val cameraFpsIntervalMs: Long = 1200L
 )
 
+data class WebSource(
+    val title: String,
+    val uri: String
+)
+
 enum class MessageRole { USER, ASSISTANT, TOOL, SYSTEM }
 
 data class ChatMessage(
@@ -51,7 +66,9 @@ data class ChatMessage(
     val role: MessageRole,
     val text: String,
     val timestamp: Long = System.currentTimeMillis(),
-    val hasImage: Boolean = false
+    val hasImage: Boolean = false,
+    val sources: List<WebSource> = emptyList(),
+    val searchQueries: List<String> = emptyList()
 )
 
 data class Conversation(
@@ -80,11 +97,14 @@ enum class LivePhase {
 
 data class LiveUiState(
     val phase: LivePhase = LivePhase.DISCONNECTED,
+    val isLiveOverlayOpen: Boolean = false,
+    val isSearching: Boolean = false,
+    val isWakeListening: Boolean = false,
     val isMuted: Boolean = false,
     val isCameraOpen: Boolean = false,
     val userCaption: String = "",
     val assistantCaption: String = "",
-    val statusHint: String = "Tap the orb to start talking",
+    val statusHint: String = "Standby · tap Live or say your wake word",
     val inputLevel: Float = 0f,
     val outputLevel: Float = 0f,
     val errorMessage: String? = null,

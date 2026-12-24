@@ -2,9 +2,14 @@ package com.amster.voice
 
 import android.app.Application
 import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.amster.voice.audio.AudioStreamEngine
+import com.amster.voice.audio.WakeWordListener
 import com.amster.voice.camera.ImageEncoder
 import com.amster.voice.data.AppSettings
 import com.amster.voice.data.ChatMessage
@@ -15,8 +20,10 @@ import com.amster.voice.data.LiveUiState
 import com.amster.voice.data.MemoryItem
 import com.amster.voice.data.MessageRole
 import com.amster.voice.data.SettingsStore
+import com.amster.voice.data.WebSource
 import com.amster.voice.network.GeminiLiveClient
 import com.amster.voice.network.GeminiLiveListener
+import com.amster.voice.network.GeminiSearchClient
 import com.amster.voice.network.PcBridgeClient
 import com.amster.voice.network.ToolFunctionCall
 import com.amster.voice.system.PhoneActionExecutor
@@ -34,6 +41,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     private val settingsStore = SettingsStore(application)
     private val store = HistoryAndMemoryStore(application)
     private val pcBridge = PcBridgeClient()
+    private val searchClient = GeminiSearchClient()
     private val phoneActions = PhoneActionExecutor(application)
 
     val settings: StateFlow<AppSettings> = settingsStore.settings
@@ -49,8 +57,34 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     private val transcriptLock = Any()
     private val userTranscriptBuffer = StringBuilder()
     private val assistantTranscriptBuffer = StringBuilder()
+    private val liveSourcesBuffer = mutableListOf<WebSource>()
     private var lastCameraFrameSentAt = 0L
     private var pendingTextAfterConnect: Pair<String, ByteArray?>? = null
+    private var isInForeground = true
+    private var hasMicPermission = false
+
+    private val wakeListener = WakeWordListener(
+        context = application,
+        onWakeDetected = { trailing ->
+            vibratePulse()
+            viewModelScope.launch(Dispatchers.Main) {
+                val prompt = trailing.trim().ifEmpty { null }
+                startLiveSession(initialText = prompt)
+            }
+        },
+        onActiveChanged = { listening ->
+            _uiState.update {
+                it.copy(
+                    isWakeListening = listening,
+                    statusHint = if (it.phase == LivePhase.DISCONNECTED) {
+                        if (listening) "Waiting for wake word…" else "Standby · tap Live or mic"
+                    } else {
+                        it.statusHint
+                    }
+                )
+            }
+        }
+    )
 
     private val audioEngine = AudioStreamEngine(
         context = application,
@@ -71,12 +105,13 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     private val liveClient = GeminiLiveClient(object : GeminiLiveListener {
         override fun onSetupComplete() {
             viewModelScope.launch(Dispatchers.Main) {
+                wakeListener.stop()
                 audioEngine.start()
                 audioEngine.setMuted(_uiState.value.isMuted)
                 _uiState.update {
                     it.copy(
                         phase = LivePhase.LISTENING,
-                        statusHint = "Listening… speak naturally",
+                        statusHint = "Listening…",
                         errorMessage = null
                     )
                 }
@@ -133,6 +168,13 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
 
+        override fun onGroundingSources(sources: List<WebSource>) {
+            synchronized(transcriptLock) {
+                val existing = liveSourcesBuffer.map { it.uri }.toSet()
+                sources.forEach { if (it.uri !in existing) liveSourcesBuffer.add(it) }
+            }
+        }
+
         override fun onInterrupted() {
             audioEngine.flushPlayback()
             commitTurnBuffers()
@@ -149,8 +191,8 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             commitTurnBuffers()
             _uiState.update {
                 it.copy(
-                    phase = if (it.isMuted) LivePhase.LISTENING else LivePhase.LISTENING,
-                    statusHint = if (it.isMuted) "Muted · tap mic or type below" else "Listening…",
+                    phase = LivePhase.LISTENING,
+                    statusHint = if (it.isMuted) "Muted · tap mic to unmute" else "Listening…",
                     outputLevel = 0f,
                     activeToolLabel = null
                 )
@@ -171,37 +213,74 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update {
                 it.copy(
                     phase = if (isError) LivePhase.ERROR else LivePhase.DISCONNECTED,
-                    statusHint = if (isError) "Connection issue" else "Tap the orb to start talking",
+                    isLiveOverlayOpen = isError && it.isLiveOverlayOpen,
+                    statusHint = if (isError) "Connection issue" else "Standby",
                     errorMessage = if (isError) reason else null,
                     activeToolLabel = null,
                     outputLevel = 0f,
                     inputLevel = 0f
                 )
             }
+            syncWakeWordState()
         }
     })
 
     init {
+        wakeListener.setWakePhrases(settings.value.wakePhrases)
         if (settings.value.pcBridgeEnabled && settings.value.pcBridgeUrl.isNotBlank()) {
             testPcBridge(silent = true)
         }
     }
 
-    fun toggleSession() {
-        val phase = _uiState.value.phase
-        if (phase == LivePhase.DISCONNECTED || phase == LivePhase.ERROR) {
-            startSession()
+    fun updateMicPermission(granted: Boolean) {
+        hasMicPermission = granted
+        syncWakeWordState()
+    }
+
+    fun onForegroundChanged(inForeground: Boolean) {
+        isInForeground = inForeground
+        if (!inForeground) {
+            // Pause wake-word standby in background for privacy & battery
+            wakeListener.stop()
         } else {
-            endSession()
+            syncWakeWordState()
         }
     }
 
-    fun startSession(initialText: String? = null, initialImage: ByteArray? = null) {
+    fun toggleWakeWord() {
+        val next = !settings.value.wakeWordEnabled
+        settingsStore.update { it.copy(wakeWordEnabled = next) }
+        syncWakeWordState()
+    }
+
+    private fun syncWakeWordState() {
+        val cfg = settings.value
+        wakeListener.setWakePhrases(cfg.wakePhrases)
+        val liveBusy = _uiState.value.phase != LivePhase.DISCONNECTED &&
+            _uiState.value.phase != LivePhase.ERROR
+        if (cfg.wakeWordEnabled && isInForeground && hasMicPermission && !liveBusy) {
+            wakeListener.start()
+        } else {
+            wakeListener.stop()
+        }
+    }
+
+    fun toggleLiveSession() {
+        val phase = _uiState.value.phase
+        if (phase == LivePhase.DISCONNECTED || phase == LivePhase.ERROR) {
+            startLiveSession()
+        } else {
+            endLiveSession()
+        }
+    }
+
+    fun startLiveSession(initialText: String? = null, initialImage: ByteArray? = null) {
         val cfg = settings.value
         if (cfg.apiKey.isBlank()) {
             _uiState.update {
                 it.copy(
                     phase = LivePhase.ERROR,
+                    isLiveOverlayOpen = true,
                     statusHint = "API key needed",
                     errorMessage = "Add your Google AI Studio Gemini API key in Settings first."
                 )
@@ -209,10 +288,12 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
 
+        wakeListener.stop()
         pendingTextAfterConnect = initialText?.let { it to initialImage }
         _uiState.update {
             it.copy(
                 phase = LivePhase.CONNECTING,
+                isLiveOverlayOpen = true,
                 statusHint = "Connecting to ${cfg.assistantName}…",
                 errorMessage = null,
                 userCaption = initialText ?: "",
@@ -227,7 +308,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
-    fun endSession() {
+    fun endLiveSession() {
         pendingTextAfterConnect = null
         liveClient.disconnect()
         audioEngine.stop()
@@ -235,13 +316,24 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update {
             it.copy(
                 phase = LivePhase.DISCONNECTED,
+                isLiveOverlayOpen = false,
                 isCameraOpen = false,
-                statusHint = "Tap the orb to start talking",
+                statusHint = "Standby",
                 activeToolLabel = null,
+                errorMessage = null,
                 inputLevel = 0f,
                 outputLevel = 0f
             )
         }
+        syncWakeWordState()
+    }
+
+    fun minimizeLiveOverlay() {
+        _uiState.update { it.copy(isLiveOverlayOpen = false) }
+    }
+
+    fun reopenLiveOverlay() {
+        _uiState.update { it.copy(isLiveOverlayOpen = true) }
     }
 
     fun toggleMute() {
@@ -278,7 +370,6 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch(Dispatchers.IO) {
             val jpeg = ImageEncoder.uriToJpeg(getApplication(), uri) ?: return@launch
             _uiState.update { it.copy(attachedImagePreview = jpeg) }
-            // Also stream the frame immediately if a live voice session is active so user can just ask about it!
             if (liveClient.isReady) {
                 liveClient.sendImageFrame(jpeg)
                 _uiState.update { it.copy(statusHint = "Photo shared · ask me about it!") }
@@ -290,18 +381,26 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(attachedImagePreview = null) }
     }
 
+    /**
+     * Gemini-style text & online search query.
+     * - When in an active Live voice call, forwards directly to the live session.
+     * - Otherwise uses Gemini REST API with real-time Google Search grounding and
+     *   displays clickable source chips right below the answer!
+     */
     fun sendTextMessage(rawText: String) {
         val text = rawText.trim()
         val image = _uiState.value.attachedImagePreview
         if (text.isEmpty() && image == null) return
 
         val prompt = text.ifEmpty { "What do you see in this image?" }
+        val priorHistory = _activeConversation.value.messages
         appendMessage(MessageRole.USER, prompt, hasImage = image != null)
         _uiState.update {
             it.copy(
                 userCaption = prompt,
                 assistantCaption = "",
-                attachedImagePreview = null
+                attachedImagePreview = null,
+                errorMessage = null
             )
         }
 
@@ -309,8 +408,33 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             audioEngine.flushPlayback()
             liveClient.sendTextTurn(prompt, image)
             _uiState.update { it.copy(phase = LivePhase.THINKING, statusHint = "Thinking…") }
-        } else {
-            startSession(initialText = prompt, initialImage = image)
+            return
+        }
+
+        _uiState.update { it.copy(isSearching = true) }
+        viewModelScope.launch {
+            val res = searchClient.ask(
+                settings = settings.value,
+                memories = memories.value,
+                history = priorHistory,
+                prompt = prompt,
+                attachedJpeg = image
+            )
+            _uiState.update {
+                it.copy(
+                    isSearching = false,
+                    assistantCaption = res.text,
+                    errorMessage = if (!res.ok) res.text else null
+                )
+            }
+            if (res.ok) {
+                appendMessage(
+                    role = MessageRole.ASSISTANT,
+                    text = res.text,
+                    sources = res.sources,
+                    searchQueries = res.searchQueries
+                )
+            }
         }
     }
 
@@ -411,7 +535,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                     "open_url_or_search" -> {
                         val q = call.args.optString("query")
                         val target = call.args.optString("target", "google")
-                        showTransientTool("Opening $target…")
+                        showTransientTool("Searching $target…")
                         phoneActions.openUrlOrSearch(q, target).put("_name", call.name)
                     }
                     "dial_number" -> {
@@ -476,28 +600,41 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun commitTurnBuffers() {
-        val (u, a) = synchronized(transcriptLock) {
+        val (u, a, srcs) = synchronized(transcriptLock) {
             val userText = userTranscriptBuffer.toString().trim()
             val assistantText = assistantTranscriptBuffer.toString().trim()
+            val sourcesCopy = liveSourcesBuffer.toList()
             userTranscriptBuffer.clear()
             assistantTranscriptBuffer.clear()
-            userText to assistantText
+            liveSourcesBuffer.clear()
+            Triple(userText, assistantText, sourcesCopy)
         }
 
         if (u.isNotEmpty()) {
-            // Avoid duplicating a typed message already appended by sendTextMessage()
             val lastUser = _activeConversation.value.messages.lastOrNull { it.role == MessageRole.USER }
             if (lastUser == null || !lastUser.text.equals(u, ignoreCase = true)) {
                 appendMessage(MessageRole.USER, u)
             }
         }
         if (a.isNotEmpty()) {
-            appendMessage(MessageRole.ASSISTANT, a)
+            appendMessage(MessageRole.ASSISTANT, a, sources = srcs)
         }
     }
 
-    private fun appendMessage(role: MessageRole, text: String, hasImage: Boolean = false) {
-        val msg = ChatMessage(role = role, text = text, hasImage = hasImage)
+    private fun appendMessage(
+        role: MessageRole,
+        text: String,
+        hasImage: Boolean = false,
+        sources: List<WebSource> = emptyList(),
+        searchQueries: List<String> = emptyList()
+    ) {
+        val msg = ChatMessage(
+            role = role,
+            text = text,
+            hasImage = hasImage,
+            sources = sources,
+            searchQueries = searchQueries
+        )
         val updated = _activeConversation.value.copy(
             messages = _activeConversation.value.messages + msg,
             updatedAt = System.currentTimeMillis()
@@ -508,13 +645,32 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    private fun vibratePulse() {
+        runCatching {
+            val app = getApplication<Application>()
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (app.getSystemService(Application.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                app.getSystemService(Application.VIBRATOR_SERVICE) as Vibrator
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(45L, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(45L)
+            }
+        }
+    }
+
     fun startNewConversation() {
         if (_uiState.value.phase != LivePhase.DISCONNECTED) {
-            endSession()
+            endLiveSession()
         }
         synchronized(transcriptLock) {
             userTranscriptBuffer.clear()
             assistantTranscriptBuffer.clear()
+            liveSourcesBuffer.clear()
         }
         _activeConversation.value = Conversation()
         _uiState.update {
@@ -524,14 +680,15 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openConversation(conv: Conversation) {
         if (_uiState.value.phase != LivePhase.DISCONNECTED) {
-            endSession()
+            endLiveSession()
         }
         _activeConversation.value = conv
         _uiState.update {
             it.copy(
                 userCaption = conv.messages.lastOrNull { m -> m.role == MessageRole.USER }?.text.orEmpty(),
                 assistantCaption = conv.messages.lastOrNull { m -> m.role == MessageRole.ASSISTANT }?.text.orEmpty(),
-                errorMessage = null
+                errorMessage = null,
+                isLiveOverlayOpen = false
             )
         }
     }
@@ -567,6 +724,8 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun saveSettings(newSettings: AppSettings) {
         settingsStore.save(newSettings)
+        wakeListener.setWakePhrases(newSettings.wakePhrases)
+        syncWakeWordState()
         if (newSettings.pcBridgeEnabled && newSettings.pcBridgeUrl.isNotBlank()) {
             testPcBridge(silent = false)
         } else {
@@ -586,6 +745,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     override fun onCleared() {
+        wakeListener.stop()
         liveClient.disconnect()
         audioEngine.stop()
         super.onCleared()

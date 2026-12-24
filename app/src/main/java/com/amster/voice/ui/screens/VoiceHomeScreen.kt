@@ -582,7 +582,7 @@ private fun GeminiWelcomeHero(
             text = buildString {
                 if (!hasApiKey) append("Free Built-In Mode (no key needed) · ")
                 else if (webSearchEnabled) append("Gemini Search ON · ")
-                append(if (wakeWordEnabled) "Wake word ON" else "Mic off until you call")
+                append(if (wakeWordEnabled) "Say \"Hey Amshu\"" else "Mic off until you call")
             },
             color = AmsterColors.TextMuted,
             fontSize = 12.sp

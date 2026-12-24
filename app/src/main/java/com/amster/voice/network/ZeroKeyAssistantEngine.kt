@@ -355,20 +355,28 @@ class ZeroKeyAssistantEngine(
     }
 
     private fun parseDuckDuckGoLite(html: String): List<WebSnippet> {
-        val linkRegex = Pattern.compile(
-            "<a[^>]*class=['\"]result-link['\"][^>]*href=['\"]([^'\"]+)['\"][^>]*>(.*?)</a>",
+        // Order-independent attribute matching — DDG Lite puts href="..." BEFORE class='result-link'!
+        val linkTagRegex = Pattern.compile(
+            "<a\\b[^>]*class\\s*=\\s*['\"]result-link['\"][^>]*>(.*?)</a>",
             Pattern.DOTALL or Pattern.CASE_INSENSITIVE
         )
+        val hrefAttrRegex = Pattern.compile(
+            "href\\s*=\\s*['\"]([^'\"]+)['\"]",
+            Pattern.CASE_INSENSITIVE
+        )
         val snippetRegex = Pattern.compile(
-            "<td[^>]*class=['\"]result-snippet['\"][^>]*>(.*?)</td>",
+            "<td\\b[^>]*class\\s*=\\s*['\"]result-snippet['\"][^>]*>(.*?)</td>",
             Pattern.DOTALL or Pattern.CASE_INSENSITIVE
         )
 
         val links = mutableListOf<Pair<String, String>>()
-        val lm = linkRegex.matcher(html)
-        while (lm.find() && links.size < 6) {
-            var url = lm.group(1).orEmpty()
-            val title = cleanHtml(lm.group(2).orEmpty())
+        val lm = linkTagRegex.matcher(html)
+        while (lm.find() && links.size < 8) {
+            val tag = lm.group(0).orEmpty()
+            val hm = hrefAttrRegex.matcher(tag)
+            if (!hm.find()) continue
+            var url = hm.group(1).orEmpty().replace("&amp;", "&")
+            val title = cleanHtml(lm.group(1).orEmpty())
             // Unwrap DuckDuckGo redirect URLs (?uddg=...)
             if (url.contains("uddg=")) {
                 val encoded = url.substringAfter("uddg=").substringBefore("&")
@@ -380,7 +388,7 @@ class ZeroKeyAssistantEngine(
 
         val snips = mutableListOf<String>()
         val sm = snippetRegex.matcher(html)
-        while (sm.find() && snips.size < 6) {
+        while (sm.find() && snips.size < 8) {
             snips.add(cleanHtml(sm.group(1).orEmpty()))
         }
 

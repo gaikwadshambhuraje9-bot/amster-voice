@@ -100,6 +100,7 @@ data class LiveUiState(
     val isLiveOverlayOpen: Boolean = false,
     val isSearching: Boolean = false,
     val isWakeListening: Boolean = false,
+    val wakeStatusText: String = "",
     val isMuted: Boolean = false,
     val isCameraOpen: Boolean = false,
     val userCaption: String = "",

@@ -80,12 +80,15 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                 it.copy(
                     isWakeListening = listening,
                     statusHint = if (it.phase == LivePhase.DISCONNECTED) {
-                        if (listening) "Waiting for wake word…" else "Standby · tap Live or mic"
+                        if (listening) "Listening for \"Hey Amshu\"…" else "Standby · tap Live or mic"
                     } else {
                         it.statusHint
                     }
                 )
             }
+        },
+        onStatusMessage = { msg ->
+            _uiState.update { it.copy(wakeStatusText = msg) }
         }
     )
 
@@ -333,10 +336,14 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update {
                     it.copy(
                         phase = LivePhase.LISTENING,
-                        statusHint = "Listening… speak naturally (Free Mode)"
+                        statusHint = "Listening… speak naturally"
                     )
                 }
-                localSpeech.startListeningOnce()
+                // Give Android's SpeechRecognizer 250ms to release the mic after wake detection
+                viewModelScope.launch {
+                    delay(250)
+                    localSpeech.startListeningOnce()
+                }
             }
             return
         }

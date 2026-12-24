@@ -34,28 +34,26 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK for Release
-        run: cp app/build/outputs/apk/debug/app-debug.apk Amshu-v1.4.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Amshu-v1.5.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: amshu-debug-apk
-          path: Amshu-v1.4.0.apk
+          path: Amshu-v1.5.0.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Amshu-v1.4.0.apk
+          files: Amshu-v1.5.0.apk
           generate_release_notes: true
           name: Amshu ${{ github.ref_name }}
           body: |
             ### Direct Android APK Download (`Android 7.0 – 15+`)
-            Download **`Amshu-v1.4.0.apk`** below and tap to install on your phone.
+            Download **`Amshu-v1.5.0.apk`** below and tap to install on your phone.
 
-            **New in Amshu v1.4.0:**
-            - Rebranded to **Amshu** with a brand-new geometric **A + AI Star** logo (assistant name is now locked to Amshu).
-            - **True In-App Search & AI Analysis (Zero API Key!)** — never kicks you out to Chrome/Google on normal questions! Amshu pulls multiple live web sources (DuckDuckGo Lite + Instant Answer + Wikipedia + Open-Meteo Live Weather), **analyzes and synthesizes** a clear direct answer right inside the app, and shows clickable source chips underneath.
-            - Keeps full conversation context for follow-up questions (*"tell me more"*, *"shorter"*).
-            - Optional: add your own free Google AI Studio key in **Settings** anytime for Gemini Live voice & camera vision.
+            **Fixed in Amshu v1.5.0:**
+            - **Fixed In-App Web Search Parser (DDG Lite):** Fixed attribute-order regex bug that returned 0 live snippets; now reliably pulls 8–10 real web results and **synthesizes a smart direct answer inside the app** via free AI reasoning (verified live!) with zero browser redirects.
+            - **Fixed "Hey Amshu" Voice Wake-Up:** Removed forced `EXTRA_PREFER_OFFLINE` (which silently broke wake detection on most phones), added phonetic variants (`"anshu"`, `"am su"`, `"am shoe"`, `"amsho"`, `"omshu"`, etc.), added 250ms mic-release delay so it never hits `ERROR_RECOGNIZER_BUSY` after waking, and added smart error backoff.

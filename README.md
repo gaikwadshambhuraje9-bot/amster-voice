@@ -27,7 +27,7 @@ A Gemini-inspired native Android voice & search assistant built with **Kotlin + 
 
 ### Option A — Direct APK Download (Recommended)
 1. Go to the **[Releases](https://github.com/gaikwadshambhuraje9-bot/amster-voice/releases/latest)** page.
-2. Download **`Amshu-v1.4.0.apk`** and tap it to install (Android 7.0+).
+2. Download **`Amshu-v1.5.0.apk`** and tap it to install (Android 7.0+).
 3. Open **Amshu** — it works **immediately with NO API key required!**
 
 ### Option B — Build in Android Studio

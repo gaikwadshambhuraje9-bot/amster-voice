@@ -5,30 +5,36 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+/**
+ * Obsidian Aurora palette — Amshu's signature visual identity:
+ * deep matte charcoal-carbon paired with Electric Teal, Warm Amber-Gold, and Coral.
+ */
 object AmsterColors {
-    val Void = Color(0xFF07090F)
-    val Surface = Color(0xFF101522)
-    val SurfaceElevated = Color(0xFF171E31)
-    val SurfaceBorder = Color(0xFF232D46)
-    val Cyan = Color(0xFF22D3EE)
-    val Blue = Color(0xFF3B82F6)
-    val Indigo = Color(0xFF6366F1)
-    val Violet = Color(0xFFA855F7)
-    val Magenta = Color(0xFFEC4899)
-    val Emerald = Color(0xFF10B981)
-    val Amber = Color(0xFFF59E0B)
+    val Void = Color(0xFF090A0C)
+    val Surface = Color(0xFF12141A)
+    val SurfaceElevated = Color(0xFF1A1D26)
+    val SurfaceBorder = Color(0xFF262B38)
+    val Cyan = Color(0xFF14F1C8)      // Signature Electric Teal
+    val Teal = Color(0xFF0EA5E9)      // Crisp Sky Teal
+    val Blue = Color(0xFF0EA5E9)
+    val Indigo = Color(0xFFF5A524)    // Warm Amber-Gold accent
+    val Violet = Color(0xFFF5A524)
+    val Amber = Color(0xFFF5A524)
+    val Coral = Color(0xFFFF5D6C)
+    val Magenta = Color(0xFFFF5D6C)
+    val Emerald = Color(0xFF14F1C8)
     val Red = Color(0xFFEF4444)
-    val TextPrimary = Color(0xFFF4F6FB)
-    val TextSecondary = Color(0xFF94A3B8)
-    val TextMuted = Color(0xFF64748B)
+    val TextPrimary = Color(0xFFF6F7F9)
+    val TextSecondary = Color(0xFFA0A8B8)
+    val TextMuted = Color(0xFF6B7385)
 }
 
 private val DarkPalette = darkColorScheme(
     primary = AmsterColors.Cyan,
-    onPrimary = Color(0xFF04131A),
-    secondary = AmsterColors.Violet,
-    onSecondary = Color.White,
-    tertiary = AmsterColors.Indigo,
+    onPrimary = Color(0xFF041915),
+    secondary = AmsterColors.Amber,
+    onSecondary = Color(0xFF1A1103),
+    tertiary = AmsterColors.Coral,
     background = AmsterColors.Void,
     onBackground = AmsterColors.TextPrimary,
     surface = AmsterColors.Surface,

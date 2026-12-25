@@ -34,28 +34,28 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK for Release
-        run: cp app/build/outputs/apk/debug/app-debug.apk Amshu-v1.6.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Amshu-v2.0.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: amshu-debug-apk
-          path: Amshu-v1.6.0.apk
+          path: Amshu-v2.0.0.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Amshu-v1.6.0.apk
+          files: Amshu-v2.0.0.apk
           generate_release_notes: true
           name: Amshu ${{ github.ref_name }}
           body: |
             ### Direct Android APK Download (`Android 7.0 – 15+`)
-            Download **`Amshu-v1.6.0.apk`** below and tap to install on your phone.
+            Download **`Amshu-v2.0.0.apk`** below and tap to install on your phone.
 
-            **New in Amshu v1.6.0 — Real Clock App Timers, Location Weather/Distance & Full Gemini-Level Phone Settings:**
-            - **Timers & Alarms in your real Clock App:** `EXTRA_SKIP_UI = true` so saying *"set a 5 minute timer"* or *"set alarm for 7 AM"* immediately creates/starts it inside your phone's Clock app (plus *"show alarms"*, *"show timers"*).
-            - **Location Weather & Distance Checking:** On-demand GPS/network location powers *"what's the weather?"* (no city needed!) and *"distance to Mumbai"* / *"how far is Pune from Delhi?"* with **real road distance & driving ETA** (OSRM) + straight-line km/miles + Maps route link.
-            - **All Gemini-Level Phone Settings:** Screen brightness & adaptive brightness (`WRITE_SETTINGS`), ringer mode (Silent/Vibrate/Normal), Do Not Disturb, Camera launch, and Android 10+ floating Quick Settings panels (Wi-Fi, Internet/Data, Volume, NFC) + Bluetooth, Hotspot, Airplane, Dark Mode, Battery Saver, Location, Storage, Apps, Notifications, Privacy, Security, Accessibility, Language, Date, Cast, VPN, Developer, Assistant & About.
-            - Still **ZERO** reading of SMS, contacts, call logs, notifications, emails, or gallery!
+            **New in Amshu v2.0.0 — Complete "Obsidian Aurora" Redesign + Voice / Camera / Files + AS Logo:**
+            - **Brand-New Interlocking `AS` Monogram Logo:** Electric Teal **A** interlocked with Warm Amber-Gold → Coral **S** across adaptive vector, Quick Settings tile, and all PNG densities (`mdpi`–`xxxhdpi`).
+            - **Completely Distinct Modern UI:** Matte charcoal-carbon + Electric Teal + Warm Amber-Gold + Coral, floating glass pill header with **AS** badge, 2×2 **Bento Command Deck**, card-style AI answers with left accent bar & rich **bold** markdown rendering, and a glowing **Live** voice orb.
+            - **Inline Voice Input, Camera Snap & File Uploads:** Tap **`+`** to choose **Camera**, **Gallery**, or **File** (PDF, TXT, MD, CSV, JSON, code) — zero broad storage permissions required! Tap the **Mic** right inside the chat bar to speak directly into any conversation.
+            - Keeps ALL Amshu powers: in-app multi-source web analysis (no browser jumps!), Clock app timers & alarms, GPS/network weather & OSRM road distance, brightness/ringer/DND & all Gemini-level Android settings!

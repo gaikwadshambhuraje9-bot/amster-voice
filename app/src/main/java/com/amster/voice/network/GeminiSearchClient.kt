@@ -2,6 +2,7 @@ package com.amster.voice.network
 
 import android.util.Base64
 import com.amster.voice.data.AppSettings
+import com.amster.voice.data.AttachedFile
 import com.amster.voice.data.ChatMessage
 import com.amster.voice.data.MemoryItem
 import com.amster.voice.data.MessageRole
@@ -43,7 +44,8 @@ class GeminiSearchClient {
         memories: List<MemoryItem>,
         history: List<ChatMessage>,
         prompt: String,
-        attachedJpeg: ByteArray? = null
+        attachedJpeg: ByteArray? = null,
+        attachedFile: AttachedFile? = null
     ): SearchChatResult = withContext(Dispatchers.IO) {
         if (settings.apiKey.isBlank()) {
             return@withContext SearchChatResult(
@@ -94,6 +96,25 @@ class GeminiSearchClient {
                         .put("data", Base64.encodeToString(attachedJpeg, Base64.NO_WRAP))
                 )
             )
+        }
+        if (attachedFile != null) {
+            if (attachedFile.mimeType == "application/pdf" && attachedFile.rawBytes != null) {
+                currentParts.put(
+                    JSONObject().put(
+                        "inlineData",
+                        JSONObject()
+                            .put("mimeType", "application/pdf")
+                            .put("data", Base64.encodeToString(attachedFile.rawBytes, Base64.NO_WRAP))
+                    )
+                )
+            } else if (!attachedFile.textContent.isNullOrBlank()) {
+                currentParts.put(
+                    JSONObject().put(
+                        "text",
+                        "Attached file \"${attachedFile.name}\" (${attachedFile.mimeType}):\n```\n${attachedFile.textContent}\n```"
+                    )
+                )
+            }
         }
         currentParts.put(JSONObject().put("text", prompt))
         contents.put(JSONObject().put("role", "user").put("parts", currentParts))

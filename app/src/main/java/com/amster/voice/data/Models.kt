@@ -59,6 +59,14 @@ data class WebSource(
     val uri: String
 )
 
+data class AttachedFile(
+    val name: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val textContent: String? = null,
+    val rawBytes: ByteArray? = null
+)
+
 enum class MessageRole { USER, ASSISTANT, TOOL, SYSTEM }
 
 data class ChatMessage(
@@ -99,17 +107,19 @@ data class LiveUiState(
     val phase: LivePhase = LivePhase.DISCONNECTED,
     val isLiveOverlayOpen: Boolean = false,
     val isSearching: Boolean = false,
+    val isDictating: Boolean = false,
     val isWakeListening: Boolean = false,
     val wakeStatusText: String = "",
     val isMuted: Boolean = false,
     val isCameraOpen: Boolean = false,
     val userCaption: String = "",
     val assistantCaption: String = "",
-    val statusHint: String = "Standby · tap Live or say your wake word",
+    val statusHint: String = "Standby · tap Live or say \"Hey Amshu\"",
     val inputLevel: Float = 0f,
     val outputLevel: Float = 0f,
     val errorMessage: String? = null,
     val activeToolLabel: String? = null,
     val attachedImagePreview: ByteArray? = null,
+    val attachedFile: AttachedFile? = null,
     val pcBridgeStatus: String = "Not configured"
 )

@@ -1,6 +1,7 @@
 package com.amster.voice
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
@@ -13,6 +14,8 @@ import com.amster.voice.audio.LocalSpeechEngine
 import com.amster.voice.audio.WakeWordListener
 import com.amster.voice.camera.ImageEncoder
 import com.amster.voice.data.AppSettings
+import com.amster.voice.data.AttachedFile
+import com.amster.voice.data.AttachmentHelper
 import com.amster.voice.data.ChatMessage
 import com.amster.voice.data.Conversation
 import com.amster.voice.data.HistoryAndMemoryStore
@@ -97,17 +100,27 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     private val localSpeech: LocalSpeechEngine = LocalSpeechEngine(
         context = application,
         onPartialText = { partial ->
-            _uiState.update { it.copy(userCaption = partial, phase = LivePhase.LISTENING) }
+            if (_uiState.value.isDictating) {
+                _uiState.update { it.copy(userCaption = partial) }
+            } else {
+                _uiState.update { it.copy(userCaption = partial, phase = LivePhase.LISTENING) }
+            }
         },
         onFinalText = { spoken ->
-            handleZeroKeyQuery(spoken, speakReply = true)
+            if (_uiState.value.isDictating) {
+                _uiState.update { it.copy(isDictating = false, inputLevel = 0f) }
+                sendTextMessage(spoken)
+                syncWakeWordState()
+            } else {
+                handleZeroKeyQuery(spoken, speakReply = true)
+            }
         },
         onLevel = { lvl ->
             _uiState.update { it.copy(inputLevel = it.inputLevel * 0.4f + lvl * 0.6f) }
         },
         onSpeakingChanged = { speaking ->
             _uiState.update {
-                if (settings.value.apiKey.isNotBlank()) it
+                if (settings.value.apiKey.isNotBlank() || it.isDictating) it
                 else it.copy(
                     phase = if (speaking) LivePhase.SPEAKING else LivePhase.DISCONNECTED,
                     outputLevel = if (speaking) 0.6f else 0f,
@@ -121,7 +134,8 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         onError = { msg ->
             _uiState.update {
                 it.copy(
-                    phase = LivePhase.DISCONNECTED,
+                    isDictating = false,
+                    phase = if (it.isDictating) it.phase else LivePhase.DISCONNECTED,
                     inputLevel = 0f,
                     statusHint = if (msg.isNotBlank()) msg else "Tap the orb to talk again"
                 )
@@ -369,13 +383,23 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
-    private fun handleZeroKeyQuery(rawText: String, speakReply: Boolean) {
+    private fun handleZeroKeyQuery(
+        rawText: String,
+        speakReply: Boolean,
+        attachedFile: AttachedFile? = null,
+        hasImage: Boolean = false
+    ) {
         val prompt = rawText.trim()
-        if (prompt.isEmpty()) return
-        appendMessage(MessageRole.USER, prompt)
+        if (prompt.isEmpty() && attachedFile == null && !hasImage) return
+        val displayPrompt = buildString {
+            if (attachedFile != null) append("📎 ${attachedFile.name}\n")
+            if (hasImage) append("📷 Photo\n")
+            append(prompt.ifEmpty { if (attachedFile != null) "Analyze this file" else "What's in this image?" })
+        }.trim()
+        appendMessage(MessageRole.USER, displayPrompt, hasImage = hasImage)
         _uiState.update {
             it.copy(
-                userCaption = prompt,
+                userCaption = displayPrompt,
                 assistantCaption = "",
                 isSearching = !speakReply,
                 phase = if (speakReply) LivePhase.THINKING else it.phase,
@@ -384,7 +408,14 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val priorHistory = _activeConversation.value.messages.dropLast(1)
-            val reply = zeroKeyEngine.respond(prompt, settings.value, memories.value, priorHistory)
+            val reply = zeroKeyEngine.respond(
+                query = prompt,
+                settings = settings.value,
+                memories = memories.value,
+                history = priorHistory,
+                attachedFile = attachedFile,
+                hasImage = hasImage
+            )
             reply.saveMemoryFact?.let { store.addMemory(it, "Personal") }
             reply.forgetMemoryQuery?.let { store.removeMemoryMatching(it) }
             reply.toolLabel?.let { showTransientTool(it) }
@@ -468,6 +499,43 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         liveClient.sendImageFrame(jpegBytes)
     }
 
+    fun toggleInlineDictation() {
+        if (_uiState.value.isDictating) {
+            localSpeech.stopListening()
+            _uiState.update { it.copy(isDictating = false, inputLevel = 0f) }
+            syncWakeWordState()
+        } else {
+            wakeListener.stop()
+            _uiState.update { it.copy(isDictating = true, userCaption = "") }
+            viewModelScope.launch {
+                delay(180)
+                localSpeech.startListeningOnce()
+            }
+        }
+    }
+
+    fun attachCameraBitmap(bitmap: Bitmap) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val jpeg = AttachmentHelper.bitmapToJpeg(bitmap)
+            _uiState.update { it.copy(attachedImagePreview = jpeg) }
+            if (liveClient.isReady) {
+                liveClient.sendImageFrame(jpeg)
+                _uiState.update { it.copy(statusHint = "Camera photo shared · ask me about it!") }
+            }
+        }
+    }
+
+    fun attachFileFromUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val file = AttachmentHelper.readFile(getApplication(), uri) ?: return@launch
+            _uiState.update { it.copy(attachedFile = file) }
+        }
+    }
+
+    fun clearAttachedFile() {
+        _uiState.update { it.copy(attachedFile = null) }
+    }
+
     fun attachPhotoFromUri(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val jpeg = ImageEncoder.uriToJpeg(getApplication(), uri) ?: return@launch
@@ -492,37 +560,52 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     fun sendTextMessage(rawText: String) {
         val text = rawText.trim()
         val image = _uiState.value.attachedImagePreview
-        if (text.isEmpty() && image == null) return
+        val file = _uiState.value.attachedFile
+        if (text.isEmpty() && image == null && file == null) return
 
-        val prompt = text.ifEmpty { "What do you see in this image?" }
+        val prompt = text.ifEmpty {
+            when {
+                file != null -> "Summarize and analyze ${file.name}."
+                else -> "What do you see in this image?"
+            }
+        }
+        val displayPrompt = buildString {
+            if (file != null) append("📎 ${file.name}\n")
+            if (image != null) append("📷 Photo\n")
+            append(prompt)
+        }.trim()
+
         val priorHistory = _activeConversation.value.messages
-        appendMessage(MessageRole.USER, prompt, hasImage = image != null)
         _uiState.update {
             it.copy(
-                userCaption = prompt,
+                userCaption = displayPrompt,
                 assistantCaption = "",
                 attachedImagePreview = null,
+                attachedFile = null,
                 errorMessage = null
             )
         }
 
         if (liveClient.isReady) {
+            appendMessage(MessageRole.USER, displayPrompt, hasImage = image != null)
             audioEngine.flushPlayback()
             liveClient.sendTextTurn(prompt, image)
             _uiState.update { it.copy(phase = LivePhase.THINKING, statusHint = "Thinking…") }
             return
         }
 
-        // If no Gemini API key is configured, answer right away using Built-In Free Mode!
+        // Built-In Free Mode (no API key needed!)
         if (settings.value.apiKey.isBlank()) {
-            // Remove duplicate user message appended above since handleZeroKeyQuery appends cleanly
-            _activeConversation.update { conv ->
-                conv.copy(messages = conv.messages.dropLast(1))
-            }
-            handleZeroKeyQuery(prompt, speakReply = false)
+            handleZeroKeyQuery(
+                rawText = prompt,
+                speakReply = false,
+                attachedFile = file,
+                hasImage = image != null
+            )
             return
         }
 
+        appendMessage(MessageRole.USER, displayPrompt, hasImage = image != null)
         _uiState.update { it.copy(isSearching = true) }
         viewModelScope.launch {
             val res = searchClient.ask(
@@ -530,7 +613,8 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                 memories = memories.value,
                 history = priorHistory,
                 prompt = prompt,
-                attachedJpeg = image
+                attachedJpeg = image,
+                attachedFile = file
             )
             _uiState.update {
                 it.copy(

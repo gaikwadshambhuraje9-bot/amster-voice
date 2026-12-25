@@ -1,6 +1,7 @@
 package com.amster.voice.network
 
 import com.amster.voice.data.AppSettings
+import com.amster.voice.data.AttachedFile
 import com.amster.voice.data.ChatMessage
 import com.amster.voice.data.MemoryItem
 import com.amster.voice.data.MessageRole
@@ -67,12 +68,57 @@ class ZeroKeyAssistantEngine(
         query: String,
         settings: AppSettings,
         memories: List<MemoryItem>,
-        history: List<ChatMessage> = emptyList()
+        history: List<ChatMessage> = emptyList(),
+        attachedFile: AttachedFile? = null,
+        hasImage: Boolean = false
     ): ZeroKeyReply = withContext(Dispatchers.IO) {
         val clean = query.trim()
-        if (clean.isEmpty()) {
+        if (clean.isEmpty() && attachedFile == null && !hasImage) {
             return@withContext ZeroKeyReply("Ask me anything—I'll analyze the web and answer right here, or control your phone.")
         }
+
+        // 0. If the user attached a file, analyze it directly using free LLM synthesis!
+        if (attachedFile != null) {
+            val content = attachedFile.textContent?.trim().orEmpty()
+            if (content.isNotEmpty()) {
+                val filePrompt = if (clean.isNotEmpty()) clean else "Summarize and analyze the key points of this file."
+                val snippet = WebSnippet(
+                    title = "File: ${attachedFile.name}",
+                    url = "",
+                    snippet = content.take(9000)
+                )
+                val analyzed = synthesizeWithFreeLlm(
+                    question = "$filePrompt (referring to attached file \"${attachedFile.name}\")",
+                    snippets = listOf(snippet),
+                    settings = settings,
+                    memories = memories,
+                    history = history
+                )
+                if (!analyzed.isNullOrBlank()) {
+                    return@withContext ZeroKeyReply(
+                        text = analyzed,
+                        toolLabel = "Analyzed ${attachedFile.name}"
+                    )
+                }
+                val preview = content.take(550).trim()
+                return@withContext ZeroKeyReply(
+                    text = "I loaded **${attachedFile.name}**. Here's a quick preview:\n\n$preview${if (content.length > 550) "…" else ""}",
+                    toolLabel = "Loaded ${attachedFile.name}"
+                )
+            }
+            return@withContext ZeroKeyReply(
+                text = "I received **${attachedFile.name}** (${attachedFile.mimeType}). For binary files or scanned PDFs, add a Gemini API key in Settings for native vision & PDF reading.",
+                toolLabel = attachedFile.name
+            )
+        }
+
+        if (hasImage && settings.apiKey.isBlank()) {
+            return@withContext ZeroKeyReply(
+                text = "Photo attached! Image vision analysis uses **Gemini Live / Gemini 2.5 Flash**. Add your free Google AI Studio API key in **Settings** to analyze photos directly.",
+                toolLabel = "Image attached"
+            )
+        }
+
         val low = clean.lowercase(Locale.getDefault()).trimEnd('.', '?', '!')
 
         // 1. Memory save / forget / recall

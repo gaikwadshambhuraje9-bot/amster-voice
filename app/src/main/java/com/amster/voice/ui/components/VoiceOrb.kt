@@ -81,29 +81,29 @@ fun VoiceOrb(
 
     val (c1, c2, c3) = when (phase) {
         LivePhase.DISCONNECTED -> Triple(
-            Color(0xFF1E3A5F),
-            Color(0xFF3730A3),
-            Color(0xFF581C87)
+            Color(0xFF0F4C4A),
+            Color(0xFF664410),
+            Color(0xFF4A1D24)
         )
         LivePhase.CONNECTING -> Triple(
-            AmsterColors.Cyan.copy(alpha = 0.8f),
-            AmsterColors.Blue,
-            AmsterColors.Indigo
+            AmsterColors.Cyan.copy(alpha = 0.85f),
+            AmsterColors.Teal,
+            AmsterColors.Amber
         )
         LivePhase.LISTENING -> Triple(
             AmsterColors.Cyan,
-            AmsterColors.Blue,
-            AmsterColors.Emerald.copy(alpha = 0.9f)
+            Color(0xFF0EA5E9),
+            Color(0xFF34D399)
         )
         LivePhase.THINKING -> Triple(
-            AmsterColors.Indigo,
-            AmsterColors.Violet,
-            AmsterColors.Magenta
+            AmsterColors.Amber,
+            AmsterColors.Coral,
+            AmsterColors.Cyan
         )
         LivePhase.SPEAKING -> Triple(
             AmsterColors.Cyan,
-            AmsterColors.Violet,
-            AmsterColors.Magenta
+            AmsterColors.Amber,
+            AmsterColors.Coral
         )
         LivePhase.ERROR -> Triple(
             AmsterColors.Red,

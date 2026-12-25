@@ -63,16 +63,31 @@ class MainActivity : ComponentActivity() {
                     if (granted) {
                         when (pendingAction) {
                             "wake" -> vm.toggleWakeWord()
+                            "dictate" -> vm.toggleInlineDictation()
                             else -> vm.startLiveSession()
                         }
                     }
                     pendingAction = null
                 }
 
+                val cameraSnapLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.TakePicturePreview()
+                ) { bitmap ->
+                    bitmap?.let { vm.attachCameraBitmap(it) }
+                }
+
+                var pendingCameraMode by remember { mutableStateOf<String?>(null) }
                 val cameraPermissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()
                 ) { granted ->
-                    if (granted) vm.setCameraOpen(true)
+                    if (granted) {
+                        if (pendingCameraMode == "snap") {
+                            cameraSnapLauncher.launch(null)
+                        } else {
+                            vm.setCameraOpen(true)
+                        }
+                    }
+                    pendingCameraMode = null
                 }
 
                 val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -81,9 +96,15 @@ class MainActivity : ComponentActivity() {
                     uri?.let { vm.attachPhotoFromUri(it) }
                 }
 
+                val filePickerLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    uri?.let { vm.attachFileFromUri(it) }
+                }
+
                 val locationPermissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
-                ) { /* User chose allow/deny; location-dependent commands check permission dynamically */ }
+                ) { }
 
                 LaunchedEffect(Unit) {
                     val hasMic = ContextCompat.checkSelfPermission(
@@ -93,7 +114,6 @@ class MainActivity : ComponentActivity() {
                     vm.updateMicPermission(hasMic)
                 }
 
-                // Auto-start listening when launched via Quick Settings tile or phone Assistant gesture
                 LaunchedEffect(trigger) {
                     if (trigger > 0) {
                         screen = AppScreen.HOME
@@ -131,6 +151,18 @@ class MainActivity : ComponentActivity() {
                         onEndLive = vm::endLiveSession,
                         onMinimizeLive = vm::minimizeLiveOverlay,
                         onToggleMute = vm::toggleMute,
+                        onToggleDictation = {
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                this,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                vm.toggleInlineDictation()
+                            } else {
+                                pendingAction = "dictate"
+                                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
                         onToggleWakeWord = {
                             val hasMic = ContextCompat.checkSelfPermission(
                                 this,
@@ -154,17 +186,34 @@ class MainActivity : ComponentActivity() {
                                 if (hasCam) {
                                     vm.setCameraOpen(true)
                                 } else {
+                                    pendingCameraMode = "live"
                                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                 }
                             }
                         },
                         onCameraFrame = vm::onCameraFrame,
+                        onSnapCamera = {
+                            val hasCam = ContextCompat.checkSelfPermission(
+                                this,
+                                Manifest.permission.CAMERA
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasCam) {
+                                cameraSnapLauncher.launch(null)
+                            } else {
+                                pendingCameraMode = "snap"
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        },
                         onPickPhoto = {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
+                        onPickFile = {
+                            filePickerLauncher.launch(arrayOf("*/*"))
+                        },
                         onClearPhoto = vm::clearAttachedPhoto,
+                        onClearFile = vm::clearAttachedFile,
                         onSendText = vm::sendTextMessage,
                         onOpenHistory = { screen = AppScreen.HISTORY },
                         onOpenSettings = { screen = AppScreen.SETTINGS }

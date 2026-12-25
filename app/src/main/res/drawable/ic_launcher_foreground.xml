@@ -5,24 +5,38 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Stylized geometric "A" monogram with rounded apex -->
+    <!-- Left letter "A" stroke in Electric Teal -->
     <path
-        android:pathData="M54,28 L33,78 L42.5,78 L54,48.5 L65.5,78 L75,78 Z">
+        android:pathData="M24,74 L38,34 L48,34 L62,74 L53.5,74 L43,43 L32.5,74 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="32"
-                android:startY="28"
-                android:endX="76"
-                android:endY="78"
+                android:startX="24"
+                android:startY="34"
+                android:endX="62"
+                android:endY="74"
                 android:type="linear">
-                <item android:color="#FF22D3EE" android:offset="0.0" />
-                <item android:color="#FF6366F1" android:offset="0.5" />
-                <item android:color="#FFEC4899" android:offset="1.0" />
+                <item android:color="#FF14F1C8" android:offset="0.0" />
+                <item android:color="#FF0EA5E9" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Floating luminous 4-point AI star forming the inner crossbar of "A" -->
+    <!-- Interlocking "A" diagonal crossbar -->
     <path
-        android:pathData="M54,53 C55,59 58,62 64,63 C58,64 55,67 54,73 C53,67 50,64 44,63 C50,62 53,59 54,53 Z"
-        android:fillColor="#FFFFFFFF" />
+        android:pathData="M34,60 L52,55 L52,61.5 L34,66.5 Z"
+        android:fillColor="#FF14F1C8" />
+    <!-- Interlocking bold stylized "S" in Warm Amber-Gold -> Coral -->
+    <path
+        android:pathData="M78,39 C75,35.5 70,34 64.5,34 C56,34 51,38.5 51,44.5 C51,50 55,53.2 63.5,55.2 L68,56.3 C72.2,57.3 73.5,59 73.5,61.6 C73.5,65 70.2,67.2 64.8,67.2 C59.8,67.2 55.8,65.2 53.2,62.3 L48.2,67.8 C52,72 58,74.2 65,74.2 C75.2,74.2 81.5,69.2 81.5,61.4 C81.5,55.2 77.6,51.2 69.2,49.2 L64.8,48.1 C60.8,47.1 59.1,45.8 59.1,43.8 C59.1,41.6 61.4,40.4 64.8,40.4 C68.5,40.4 71.2,41.6 73.3,44.0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="49"
+                android:startY="34"
+                android:endX="82"
+                android:endY="74"
+                android:type="linear">
+                <item android:color="#FFF5A524" android:offset="0.0" />
+                <item android:color="#FFFF5D6C" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

@@ -34,26 +34,28 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK for Release
-        run: cp app/build/outputs/apk/debug/app-debug.apk Amshu-v1.5.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Amshu-v1.6.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: amshu-debug-apk
-          path: Amshu-v1.5.0.apk
+          path: Amshu-v1.6.0.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Amshu-v1.5.0.apk
+          files: Amshu-v1.6.0.apk
           generate_release_notes: true
           name: Amshu ${{ github.ref_name }}
           body: |
             ### Direct Android APK Download (`Android 7.0 – 15+`)
-            Download **`Amshu-v1.5.0.apk`** below and tap to install on your phone.
+            Download **`Amshu-v1.6.0.apk`** below and tap to install on your phone.
 
-            **Fixed in Amshu v1.5.0:**
-            - **Fixed In-App Web Search Parser (DDG Lite):** Fixed attribute-order regex bug that returned 0 live snippets; now reliably pulls 8–10 real web results and **synthesizes a smart direct answer inside the app** via free AI reasoning (verified live!) with zero browser redirects.
-            - **Fixed "Hey Amshu" Voice Wake-Up:** Removed forced `EXTRA_PREFER_OFFLINE` (which silently broke wake detection on most phones), added phonetic variants (`"anshu"`, `"am su"`, `"am shoe"`, `"amsho"`, `"omshu"`, etc.), added 250ms mic-release delay so it never hits `ERROR_RECOGNIZER_BUSY` after waking, and added smart error backoff.
+            **New in Amshu v1.6.0 — Real Clock App Timers, Location Weather/Distance & Full Gemini-Level Phone Settings:**
+            - **Timers & Alarms in your real Clock App:** `EXTRA_SKIP_UI = true` so saying *"set a 5 minute timer"* or *"set alarm for 7 AM"* immediately creates/starts it inside your phone's Clock app (plus *"show alarms"*, *"show timers"*).
+            - **Location Weather & Distance Checking:** On-demand GPS/network location powers *"what's the weather?"* (no city needed!) and *"distance to Mumbai"* / *"how far is Pune from Delhi?"* with **real road distance & driving ETA** (OSRM) + straight-line km/miles + Maps route link.
+            - **All Gemini-Level Phone Settings:** Screen brightness & adaptive brightness (`WRITE_SETTINGS`), ringer mode (Silent/Vibrate/Normal), Do Not Disturb, Camera launch, and Android 10+ floating Quick Settings panels (Wi-Fi, Internet/Data, Volume, NFC) + Bluetooth, Hotspot, Airplane, Dark Mode, Battery Saver, Location, Storage, Apps, Notifications, Privacy, Security, Accessibility, Language, Date, Cast, VPN, Developer, Assistant & About.
+            - Still **ZERO** reading of SMS, contacts, call logs, notifications, emails, or gallery!

@@ -81,6 +81,10 @@ class MainActivity : ComponentActivity() {
                     uri?.let { vm.attachPhotoFromUri(it) }
                 }
 
+                val locationPermissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestMultiplePermissions()
+                ) { /* User chose allow/deny; location-dependent commands check permission dynamically */ }
+
                 LaunchedEffect(Unit) {
                     val hasMic = ContextCompat.checkSelfPermission(
                         this@MainActivity,
@@ -191,6 +195,14 @@ class MainActivity : ComponentActivity() {
                             }.onFailure {
                                 runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
                             }
+                        },
+                        onRequestLocationPermission = {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
                         },
                         onTestPcBridge = { url, token ->
                             vm.testPcBridge(silent = false, overrideUrl = url, overrideToken = token)

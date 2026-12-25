@@ -5,6 +5,8 @@ import com.amster.voice.data.ChatMessage
 import com.amster.voice.data.MemoryItem
 import com.amster.voice.data.MessageRole
 import com.amster.voice.data.WebSource
+import com.amster.voice.system.DeviceLocation
+import com.amster.voice.system.LocationHelper
 import com.amster.voice.system.PhoneActionExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,7 +50,8 @@ private data class WebSnippet(
  *   extractive multi-source analyzer fallback so it ALWAYS gives a direct answer!
  */
 class ZeroKeyAssistantEngine(
-    private val phoneActions: PhoneActionExecutor
+    private val phoneActions: PhoneActionExecutor,
+    private val locationHelper: LocationHelper
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -109,9 +112,14 @@ class ZeroKeyAssistantEngine(
         // 3. Exact math calculator
         trySimpleMath(low)?.let { return@withContext it }
 
-        // 4. Live weather analysis (Open-Meteo, free, no API key)
+        // 4. Live weather analysis (uses phone location automatically if no city named!)
         if (settings.webSearchEnabled && looksLikeWeatherQuery(low)) {
             fetchWeatherAnalysis(clean, low)?.let { return@withContext it }
+        }
+
+        // 4b. Distance & travel time checking (uses phone location automatically!)
+        if (settings.webSearchEnabled && looksLikeDistanceQuery(low)) {
+            fetchDistanceAnalysis(clean, low)?.let { return@withContext it }
         }
 
         // 5. Multi-source web retrieval + AI analysis & synthesis (never opens Chrome!)
@@ -155,7 +163,12 @@ class ZeroKeyAssistantEngine(
     }
 
     private fun looksLikeWeatherQuery(low: String): Boolean {
-        return listOf("weather", "temperature", "forecast", "rain in", "how hot", "how cold", "climate in")
+        return listOf("weather", "temperature", "forecast", "rain", "how hot", "how cold", "climate", "humid")
+            .any { low.contains(it) }
+    }
+
+    private fun looksLikeDistanceQuery(low: String): Boolean {
+        return listOf("distance", "how far", "far is ", "km from", "miles from", "travel time")
             .any { low.contains(it) }
     }
 
@@ -175,32 +188,40 @@ class ZeroKeyAssistantEngine(
     }
 
     // ------------------------------------------------------------------
-    // Live Weather Analysis (Open-Meteo — 100% free, no API key)
+    // Live Weather Analysis (Open-Meteo + Phone Location when omitted!)
     // ------------------------------------------------------------------
-    private fun fetchWeatherAnalysis(raw: String, low: String): ZeroKeyReply? {
-        val city = Regex("(?:weather|temperature|forecast|rain|hot|cold)(?:\\s+like)?\\s+(?:in|at|for|of)\\s+([a-zA-Z\\s,]+)", RegexOption.IGNORE_CASE)
+    private suspend fun fetchWeatherAnalysis(raw: String, low: String): ZeroKeyReply? {
+        val explicitCity = Regex("(?:weather|temperature|forecast|rain|hot|cold)(?:\\s+like)?\\s+(?:in|at|for|of)\\s+([a-zA-Z\\s,]+)", RegexOption.IGNORE_CASE)
             .find(raw)?.groupValues?.get(1)
-            ?.replace(Regex("\\b(today|tomorrow|now|right now|currently|please)\\b", RegexOption.IGNORE_CASE), "")
+            ?.replace(Regex("\\b(today|tomorrow|now|right now|currently|please|here|outside)\\b", RegexOption.IGNORE_CASE), "")
             ?.trim(' ', '?', '.', ',')
             .orEmpty()
-            .ifEmpty { return null }
 
         return runCatching {
-            val geoEnc = URLEncoder.encode(city, "UTF-8")
-            val geoReq = Request.Builder()
-                .url("https://geocoding-api.open-meteo.com/v1/search?name=$geoEnc&count=1&format=json")
-                .get()
-                .build()
-            val place = client.newCall(geoReq).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                JSONObject(resp.body?.string().orEmpty()).optJSONArray("results")?.optJSONObject(0)
-            } ?: return null
+            val lat: Double
+            val lon: Double
+            val fullName: String
 
-            val lat = place.getDouble("latitude")
-            val lon = place.getDouble("longitude")
-            val name = place.optString("name", city)
-            val country = place.optString("country", "")
-            val fullName = if (country.isNotBlank()) "$name, $country" else name
+            if (explicitCity.isNotEmpty() && !explicitCity.equals("my location", true)) {
+                val place = geocodePlace(explicitCity) ?: return@runCatching null
+                lat = place.first
+                lon = place.second
+                fullName = place.third
+            } else {
+                if (!locationHelper.hasLocationPermission()) {
+                    return ZeroKeyReply(
+                        text = "Allow **Location** permission in **Settings → Allow Location** so I can check live weather where you are—or ask *\"weather in Mumbai\"*.",
+                        toolLabel = "Location needed"
+                    )
+                }
+                val here: DeviceLocation = locationHelper.getCurrentLocation() ?: return ZeroKeyReply(
+                    text = "I couldn't get your current location—make sure Location/GPS is turned on, or ask *\"weather in <city>\"*.",
+                    toolLabel = "Location unavailable"
+                )
+                lat = here.latitude
+                lon = here.longitude
+                fullName = here.placeName ?: "your location"
+            }
 
             val wxUrl = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
                 "&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code" +
@@ -245,6 +266,102 @@ class ZeroKeyAssistantEngine(
                 searchQueries = listOf("weather $fullName"),
                 toolLabel = "Live Weather"
             )
+        }.getOrNull()
+    }
+
+    // ------------------------------------------------------------------
+    // Live Distance & Road Travel Time (Phone Location + Open-Meteo + OSRM)
+    // ------------------------------------------------------------------
+    private suspend fun fetchDistanceAnalysis(raw: String, low: String): ZeroKeyReply? {
+        var originName: String? = null
+        var destName: String? = null
+
+        val betweenMatch = Regex("(?:distance|far)\\s+(?:between|from)\\s+(.+?)\\s+(?:to|and)\\s+(.+)", RegexOption.IGNORE_CASE).find(raw)
+        if (betweenMatch != null) {
+            originName = betweenMatch.groupValues[1].trim(' ', '?', '.', ',')
+            destName = betweenMatch.groupValues[2].trim(' ', '?', '.', ',')
+        } else {
+            val singleMatch = Regex("(?:how far is|distance to|distance for|far is|travel time to)\\s+(.+)", RegexOption.IGNORE_CASE).find(raw)
+            if (singleMatch != null) {
+                destName = singleMatch.groupValues[1]
+                    .replace(Regex("\\s+from\\s+(here|me|my location)$", RegexOption.IGNORE_CASE), "")
+                    .trim(' ', '?', '.', ',')
+            }
+        }
+        val cleanDest = destName?.takeIf { it.isNotBlank() } ?: return null
+        val useCurrentOrigin = originName.isNullOrBlank() ||
+            originName.lowercase(Locale.getDefault()) in setOf("here", "me", "my location", "current location")
+
+        val destGeo = geocodePlace(cleanDest) ?: return null
+
+        val originGeo: Triple<Double, Double, String> = if (useCurrentOrigin) {
+            if (!locationHelper.hasLocationPermission()) {
+                return ZeroKeyReply(
+                    text = "Allow **Location** permission in **Settings → Allow Location** so I can measure distance from you to **${destGeo.third}**—or ask *\"distance from Pune to ${destGeo.third}\"*.",
+                    toolLabel = "Location needed"
+                )
+            }
+            val here = locationHelper.getCurrentLocation() ?: return ZeroKeyReply(
+                text = "I couldn't get your current GPS location. Make sure Location is turned on, or specify a starting city.",
+                toolLabel = "Location unavailable"
+            )
+            Triple(here.latitude, here.longitude, here.placeName ?: "your location")
+        } else {
+            geocodePlace(originName!!) ?: return null
+        }
+
+        val straightKm = LocationHelper.haversineKm(originGeo.first, originGeo.second, destGeo.first, destGeo.second)
+        val straightMi = straightKm * 0.621371
+
+        val driving = runCatching {
+            val url = "https://router.project-osrm.org/route/v1/driving/" +
+                "${originGeo.second},${originGeo.first};${destGeo.second},${destGeo.first}?overview=false"
+            client.newCall(Request.Builder().url(url).header("User-Agent", userAgent).get().build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val route = JSONObject(resp.body?.string().orEmpty())
+                    .optJSONArray("routes")?.optJSONObject(0) ?: return@use null
+                val km = route.optDouble("distance") / 1000.0
+                val secs = route.optDouble("duration").toLong()
+                km to secs
+            }
+        }.getOrNull()
+
+        val text = buildString {
+            append("From **${originGeo.third}** to **${destGeo.third}**:")
+            if (driving != null) {
+                val hrs = driving.second / 3600
+                val mins = (driving.second % 3600) / 60
+                val eta = if (hrs > 0) "${hrs}h ${mins}m" else "${mins} min"
+                append("\n• **By road:** ${String.format(Locale.US, "%.1f", driving.first)} km (~$eta driving)")
+            }
+            append("\n• **Straight-line:** ${String.format(Locale.US, "%.1f", straightKm)} km (${String.format(Locale.US, "%.1f", straightMi)} miles)")
+        }
+
+        val mapsUri = "https://www.google.com/maps/dir/?api=1&origin=${originGeo.first},${originGeo.second}&destination=${destGeo.first},${destGeo.second}"
+        return ZeroKeyReply(
+            text = text,
+            sources = listOf(WebSource("Open Route in Maps", mapsUri)),
+            searchQueries = listOf("distance ${originGeo.third} to ${destGeo.third}"),
+            toolLabel = "Distance Check"
+        )
+    }
+
+    private fun geocodePlace(name: String): Triple<Double, Double, String>? {
+        return runCatching {
+            val geoEnc = URLEncoder.encode(name, "UTF-8")
+            val geoReq = Request.Builder()
+                .url("https://geocoding-api.open-meteo.com/v1/search?name=$geoEnc&count=1&format=json")
+                .get()
+                .build()
+            val place = client.newCall(geoReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                JSONObject(resp.body?.string().orEmpty()).optJSONArray("results")?.optJSONObject(0)
+            } ?: return@runCatching null
+            val lat = place.getDouble("latitude")
+            val lon = place.getDouble("longitude")
+            val city = place.optString("name", name)
+            val country = place.optString("country", "")
+            Triple(lat, lon, if (country.isNotBlank()) "$city, $country" else city)
         }.getOrNull()
     }
 
@@ -599,6 +716,66 @@ class ZeroKeyAssistantEngine(
             val q = m.groupValues[1].trim()
             return ZeroKeyReply(phoneActions.playMedia(q).optString("message"), toolLabel = "Playing $q")
         }
+        // Brightness control
+        Regex("(?:set\\s+)?brightness\\s+(?:to\\s+)?(\\d{1,3})").find(low)?.let { m ->
+            val pct = m.groupValues[1].toIntOrNull()?.coerceIn(2, 100) ?: 50
+            return ZeroKeyReply(phoneActions.setBrightness(pct).optString("message"), toolLabel = "Brightness $pct%")
+        }
+        if (low.contains("auto brightness") || low.contains("adaptive brightness")) {
+            val enable = !low.contains("off") && !low.contains("disable")
+            return ZeroKeyReply(phoneActions.setBrightness(null, null, enable).optString("message"), toolLabel = "Auto brightness")
+        }
+        if (low.contains("brightness up") || low.contains("brighter") || low.contains("increase brightness")) {
+            return ZeroKeyReply(phoneActions.setBrightness(null, 20).optString("message"), toolLabel = "Brightness +20%")
+        }
+        if (low.contains("brightness down") || low.contains("dimmer") || low.contains("decrease brightness") || low.contains("lower brightness")) {
+            return ZeroKeyReply(phoneActions.setBrightness(null, -20).optString("message"), toolLabel = "Brightness -20%")
+        }
+
+        // Ringer & Do Not Disturb
+        if (low.contains("do not disturb") || low.contains(" dnd") || low == "dnd on" || low == "dnd off") {
+            val enable = !low.contains("off") && !low.contains("disable")
+            return ZeroKeyReply(phoneActions.setDoNotDisturb(enable).optString("message"), toolLabel = if (enable) "DND ON" else "DND OFF")
+        }
+        if (low.contains("silent mode") || low == "go silent") {
+            return ZeroKeyReply(phoneActions.setRingerMode("silent").optString("message"), toolLabel = "Silent mode")
+        }
+        if (low.contains("vibrate mode") || low == "vibrate") {
+            return ZeroKeyReply(phoneActions.setRingerMode("vibrate").optString("message"), toolLabel = "Vibrate mode")
+        }
+        if (low.contains("ring mode") || low.contains("normal mode") || low.contains("unmute phone")) {
+            return ZeroKeyReply(phoneActions.setRingerMode("normal").optString("message"), toolLabel = "Ring mode")
+        }
+
+        // Quick Settings toggles / panels (Wi-Fi, Bluetooth, Hotspot, Airplane, NFC, Dark mode, etc.)
+        if (Regex("^(?:turn\\s+on|turn\\s+off|enable|disable|toggle|open)\\s+(wi-?fi|wifi|bluetooth|hotspot|airplane mode|flight mode|mobile data|nfc|dark mode|battery saver|location|gps)").find(low) != null) {
+            val panel = when {
+                low.contains("wifi") || low.contains("wi-fi") -> "wifi"
+                low.contains("bluetooth") -> "bluetooth"
+                low.contains("hotspot") -> "hotspot"
+                low.contains("airplane") || low.contains("flight") -> "airplane"
+                low.contains("mobile data") || low.contains("internet") -> "mobile_data"
+                low.contains("nfc") -> "nfc"
+                low.contains("dark mode") -> "dark_mode"
+                low.contains("battery saver") -> "battery_saver"
+                else -> "location"
+            }
+            return ZeroKeyReply(phoneActions.openSettings(panel).optString("message"), toolLabel = "$panel panel")
+        }
+
+        // Clock show alarms / timers
+        if (low.contains("show alarm") || low.contains("my alarms")) {
+            return ZeroKeyReply(phoneActions.showAlarms().optString("message"), toolLabel = "Clock alarms")
+        }
+        if (low.contains("show timer") || low.contains("my timers")) {
+            return ZeroKeyReply(phoneActions.showTimers().optString("message"), toolLabel = "Clock timers")
+        }
+
+        // Camera launch
+        if (low == "open camera" || low == "camera" || low == "take a photo" || low == "take a picture") {
+            return ZeroKeyReply(phoneActions.openCamera().optString("message"), toolLabel = "Camera")
+        }
+
         Regex("(?:timer|countdown).*?(\\d+)\\s*(second|sec|s|minute|min|m|hour|hr|h)").find(low)?.let { m ->
             val num = m.groupValues[1].toIntOrNull() ?: return@let
             val unit = m.groupValues[2]
@@ -642,19 +819,35 @@ class ZeroKeyAssistantEngine(
             .find(raw)?.let { m ->
                 return ZeroKeyReply(phoneActions.draftEmail(subject = "Message from Amshu", body = m.groupValues[1].trim()).optString("message"), toolLabel = "Email draft")
             }
-        if (low.startsWith("open ") && low.contains("setting")) {
+        if (low.contains("setting")) {
             val panel = when {
                 low.contains("wifi") || low.contains("wi-fi") -> "wifi"
+                low.contains("internet") || low.contains("mobile data") || low.contains("network") -> "internet"
                 low.contains("bluetooth") -> "bluetooth"
-                low.contains("display") || low.contains("brightness") -> "display"
-                low.contains("sound") || low.contains("volume") -> "sound"
+                low.contains("hotspot") || low.contains("tether") -> "hotspot"
+                low.contains("airplane") || low.contains("flight") -> "airplane"
+                low.contains("nfc") -> "nfc"
+                low.contains("display") || low.contains("brightness") || low.contains("dark mode") -> "display"
+                low.contains("sound") || low.contains("volume") || low.contains("ringtone") -> "sound"
+                low.contains("dnd") || low.contains("do not disturb") -> "dnd"
                 low.contains("battery") -> "battery"
                 low.contains("location") || low.contains("gps") -> "location"
-                low.contains("assistant") -> "assistant"
                 low.contains("storage") -> "storage"
+                low.contains("app") -> "apps"
+                low.contains("notification") -> "notifications"
+                low.contains("privacy") -> "privacy"
+                low.contains("security") || low.contains("fingerprint") -> "security"
+                low.contains("accessibility") -> "accessibility"
+                low.contains("language") || low.contains("keyboard") -> "language"
+                low.contains("date") || low.contains("time") -> "date"
+                low.contains("cast") -> "cast"
+                low.contains("vpn") -> "vpn"
+                low.contains("developer") -> "developer"
+                low.contains("assistant") || low.contains("voice") -> "assistant"
+                low.contains("about") -> "about"
                 else -> "general"
             }
-            return ZeroKeyReply(phoneActions.openSettings(panel).optString("message"), toolLabel = "Settings")
+            return ZeroKeyReply(phoneActions.openSettings(panel).optString("message"), toolLabel = "Settings: $panel")
         }
         Regex("^(?:open|launch)\\s+(.+)$", RegexOption.IGNORE_CASE).find(raw)?.let { m ->
             val target = m.groupValues[1].trim()

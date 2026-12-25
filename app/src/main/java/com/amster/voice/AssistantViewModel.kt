@@ -28,6 +28,7 @@ import com.amster.voice.network.GeminiSearchClient
 import com.amster.voice.network.PcBridgeClient
 import com.amster.voice.network.ToolFunctionCall
 import com.amster.voice.network.ZeroKeyAssistantEngine
+import com.amster.voice.system.LocationHelper
 import com.amster.voice.system.PhoneActionExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -45,7 +46,8 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     private val pcBridge = PcBridgeClient()
     private val searchClient = GeminiSearchClient()
     private val phoneActions = PhoneActionExecutor(application)
-    private val zeroKeyEngine = ZeroKeyAssistantEngine(phoneActions)
+    private val locationHelper = LocationHelper(application)
+    private val zeroKeyEngine = ZeroKeyAssistantEngine(phoneActions, locationHelper)
 
     val settings: StateFlow<AppSettings> = settingsStore.settings
     val conversations: StateFlow<List<Conversation>> = store.conversations
@@ -686,6 +688,56 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                     "get_device_status" -> {
                         showTransientTool("Reading device status…")
                         phoneActions.getDeviceStatus().put("_name", call.name)
+                    }
+                    "show_alarms" -> {
+                        showTransientTool("Opening Clock alarms…")
+                        phoneActions.showAlarms().put("_name", call.name)
+                    }
+                    "show_timers" -> {
+                        showTransientTool("Opening Clock timers…")
+                        phoneActions.showTimers().put("_name", call.name)
+                    }
+                    "open_camera" -> {
+                        showTransientTool("Opening Camera…")
+                        phoneActions.openCamera().put("_name", call.name)
+                    }
+                    "set_brightness" -> {
+                        val lvl = if (call.args.has("level_percent")) call.args.optInt("level_percent") else null
+                        val delta = if (call.args.has("delta_percent")) call.args.optInt("delta_percent") else null
+                        val auto = if (call.args.has("auto_mode")) call.args.optBoolean("auto_mode") else null
+                        showTransientTool("Setting brightness…")
+                        phoneActions.setBrightness(lvl, delta, auto).put("_name", call.name)
+                    }
+                    "set_ringer_mode" -> {
+                        val mode = call.args.optString("mode", "normal")
+                        showTransientTool("Ringer: $mode")
+                        phoneActions.setRingerMode(mode).put("_name", call.name)
+                    }
+                    "set_dnd" -> {
+                        val on = call.args.optBoolean("enabled", true)
+                        showTransientTool(if (on) "DND ON" else "DND OFF")
+                        phoneActions.setDoNotDisturb(on).put("_name", call.name)
+                    }
+                    "get_current_location" -> {
+                        showTransientTool("Getting location…")
+                        if (!locationHelper.hasLocationPermission()) {
+                            JSONObject().put("_name", call.name)
+                                .put("ok", false)
+                                .put("message", "Location permission is not granted yet. Ask the user to allow Location in Android Settings.")
+                        } else {
+                            val loc = locationHelper.getCurrentLocation()
+                            if (loc == null) {
+                                JSONObject().put("_name", call.name)
+                                    .put("ok", false)
+                                    .put("message", "Could not get GPS/network location right now.")
+                            } else {
+                                JSONObject().put("_name", call.name)
+                                    .put("ok", true)
+                                    .put("latitude", loc.latitude)
+                                    .put("longitude", loc.longitude)
+                                    .put("place_name", loc.placeName ?: "Unknown")
+                            }
+                        }
                     }
 
                     else -> JSONObject()

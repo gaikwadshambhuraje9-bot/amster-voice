@@ -60,6 +60,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onSave: (AppSettings) -> Unit,
     onOpenDefaultAssistantSettings: () -> Unit,
+    onRequestLocationPermission: () -> Unit = {},
     onTestPcBridge: (String, String) -> Unit
 ) {
     var apiKey by remember(current) { mutableStateOf(current.apiKey) }
@@ -364,6 +365,14 @@ fun SettingsScreen(
                     Text("Set as Default Phone Assistant", color = AmsterColors.Cyan)
                 }
 
+                OutlinedButton(
+                    onClick = onRequestLocationPermission,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Allow Location (for Weather & Distance)", color = AmsterColors.Cyan)
+                }
+
                 Text(
                     text = "Tip: You can also add the \"Amshu\" tile to your phone's Quick Settings shade to launch from any app.",
                     color = AmsterColors.TextSecondary,
@@ -386,7 +395,7 @@ fun SettingsScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "NEVER accesses SMS/messages, contacts, call logs, notifications, emails, screen content, or gallery files. Calls, texts, emails, and calendar events only open pre-filled drafts for you to confirm.",
+                        text = "Location is used ONLY when you ask for local weather, distance, or maps. NEVER reads SMS/messages, contacts, call logs, notifications, emails, screen content, or gallery files. Calls, texts, emails, and calendar events only open pre-filled drafts for you to confirm.",
                         color = AmsterColors.TextSecondary,
                         fontSize = 11.sp,
                         lineHeight = 16.sp

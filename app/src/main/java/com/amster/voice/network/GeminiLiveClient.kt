@@ -327,7 +327,7 @@ class GeminiLiveClient(
             appendLine("When the user shares personal preferences, facts about themselves, names, goals, or asks you to remember something, call save_memory.")
             appendLine("When the user asks you to forget something previously saved, call forget_memory.")
             if (settings.phoneActionsEnabled) {
-                appendLine("You can control this Android phone via safe, privacy-respecting tools: open_app, set_alarm, set_timer, toggle_flashlight, adjust_volume, media_control, play_media, open_url_or_search, dial_number, draft_message, draft_email, create_calendar_event, open_settings, share_text, and get_device_status.")
+                appendLine("You can control this Android phone via safe, privacy-respecting tools: open_app, set_alarm, set_timer, show_alarms, show_timers, open_camera, toggle_flashlight, set_brightness, set_ringer_mode, set_dnd, adjust_volume, media_control, play_media, open_url_or_search, dial_number, draft_message, draft_email, create_calendar_event, open_settings, share_text, get_current_location, and get_device_status.")
                 appendLine("Privacy rule: you do NOT read private messages, call logs, contacts, notifications, emails, or gallery files. For calls, texts, emails, and calendar events you open pre-filled drafts for the user to confirm and send themselves.")
             }
             if (settings.pcBridgeEnabled && settings.pcBridgeUrl.isNotBlank()) {
@@ -620,9 +620,44 @@ class GeminiLiveClient(
         arr.put(
             fnDecl(
                 "open_settings",
-                "Open a phone settings screen.",
-                JSONObject().put("panel", strProp("One of: wifi, bluetooth, display, sound, battery, location, assistant, date, storage, general.")),
+                "Open any Android phone settings screen or floating quick-settings panel.",
+                JSONObject().put("panel", strProp("One of: wifi, internet, mobile_data, volume, bluetooth, hotspot, airplane, nfc, display, brightness, dark_mode, sound, dnd, battery, battery_saver, location, storage, apps, notifications, privacy, security, accessibility, language, date, cast, vpn, developer, assistant, about, general.")),
                 listOf("panel")
+            )
+        )
+        arr.put(fnDecl("show_alarms", "Open the Clock app's alarms screen."))
+        arr.put(fnDecl("show_timers", "Open the Clock app's timers screen."))
+        arr.put(fnDecl("open_camera", "Launch the phone's Camera app."))
+        arr.put(
+            fnDecl(
+                "set_brightness",
+                "Adjust the phone's screen brightness or toggle adaptive brightness.",
+                JSONObject()
+                    .put("level_percent", intProp("Target brightness percentage (2-100)."))
+                    .put("delta_percent", intProp("Relative change (e.g. 20 or -20)."))
+                    .put("auto_mode", boolProp("Set adaptive/auto brightness on or off."))
+            )
+        )
+        arr.put(
+            fnDecl(
+                "set_ringer_mode",
+                "Set phone ringer mode to normal, vibrate, or silent.",
+                JSONObject().put("mode", strProp("One of: normal, vibrate, silent.")),
+                listOf("mode")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "set_dnd",
+                "Turn Do Not Disturb mode on or off.",
+                JSONObject().put("enabled", boolProp("True to enable DND, false to disable.")),
+                listOf("enabled")
+            )
+        )
+        arr.put(
+            fnDecl(
+                "get_current_location",
+                "Get the user's current approximate/GPS location (city/area name and coordinates) for local weather, distance checks, or nearby questions."
             )
         )
         arr.put(

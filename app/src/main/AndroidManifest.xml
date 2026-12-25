@@ -11,9 +11,15 @@
     <!-- Optional vision / flashlight (no gallery scanning, no background camera) -->
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- Safe non-private phone actions (NO READ_SMS, NO READ_CONTACTS, NO CALL_LOG, NO NOTIFICATIONS) -->
+    <!-- Optional location ONLY for on-demand local weather, distance & maps -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- Safe phone controls (Clock app timers/alarms, brightness, DND/ringer toggle) -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <!-- Hardware marked optional so tablets, Chromebooks & budget phones can install cleanly -->
     <uses-feature
@@ -28,8 +34,14 @@
     <uses-feature
         android:name="android.hardware.telephony"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.location"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
 
-    <!-- Android 11+ package visibility for launching user-installed apps & handling intents -->
+    <!-- Android 11+ package visibility for launching user-installed apps, Clock & TTS/STT -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -62,7 +74,16 @@
             <action android:name="android.intent.action.SET_TIMER" />
         </intent>
         <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_TIMERS" />
+        </intent>
+        <intent>
             <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.STILL_IMAGE_CAMERA" />
         </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
@@ -108,7 +129,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Quick Settings Tile so users can launch Amster from any screen -->
+        <!-- Quick Settings Tile so users can launch Amshu from any screen -->
         <service
             android:name=".system.AmsterTileService"
             android:exported="true"

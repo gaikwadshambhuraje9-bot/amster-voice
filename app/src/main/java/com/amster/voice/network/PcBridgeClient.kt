@@ -45,7 +45,7 @@ class PcBridgeClient {
                         )
                     }
                     val obj = runCatching { JSONObject(body) }.getOrNull()
-                    val name = obj?.optString("app", "Amster PC") ?: "Amster PC"
+                    val name = obj?.optString("app", "PC Bridge") ?: "PC Bridge"
                     val host = obj?.optString("hostname", "") ?: ""
                     PcBridgeResponse(true, "Online · $name${if (host.isNotBlank()) " ($host)" else ""}")
                 }

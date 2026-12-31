@@ -27,10 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.amster.voice.data.LivePhase
 import com.amster.voice.ui.theme.SoraTheme
 
-/**
- * Calm, tactile, human-crafted Voice Orb inspired by warm ceramic and paper:
- * gentle concentric ripples & warm terracotta breathing sphere — zero neon glow.
- */
+/** Animated voice state indicator that scales smoothly with input/output RMS. */
 @Composable
 fun VoiceOrb(
     phase: LivePhase,

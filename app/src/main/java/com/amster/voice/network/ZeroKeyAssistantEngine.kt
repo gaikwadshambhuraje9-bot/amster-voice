@@ -41,14 +41,9 @@ private data class WebSnippet(
 )
 
 /**
- * Gemini-style Zero-Key AI Engine:
- * - Never kicks you out to Chrome/Google on normal questions.
- * - Answers phone commands directly (apps, alarms, timers, torch, volume, media, drafts).
- * - Answers live weather questions via Open-Meteo (free, no API key).
- * - Retrieves multiple live web sources (DuckDuckGo Lite + Instant Answer + Wikipedia),
- *   then ANALYZES & SYNTHESIZES them into a clear conversational answer inside the app
- *   using a free no-key LLM endpoint (Pollinations OpenAI-compatible) with a built-in
- *   extractive multi-source analyzer fallback so it ALWAYS gives a direct answer!
+ * Local and free-tier assistant engine used when no Gemini API key is configured.
+ * Handles device intents, weather, distance, currency, basic math, and
+ * multi-source web synthesis.
  */
 class ZeroKeyAssistantEngine(
     private val phoneActions: PhoneActionExecutor,
@@ -77,7 +72,7 @@ class ZeroKeyAssistantEngine(
             return@withContext ZeroKeyReply("Ask me anything—I'll analyze the web and answer right here, or control your phone.")
         }
 
-        // 0. If the user attached a file, analyze it directly using free LLM synthesis!
+        // Handle attached documents first
         if (attachedFile != null) {
             val content = attachedFile.textContent?.trim().orEmpty()
             if (content.isNotEmpty()) {
@@ -121,7 +116,7 @@ class ZeroKeyAssistantEngine(
 
         val low = clean.lowercase(Locale.getDefault()).trimEnd('.', '?', '!')
 
-        // 1. Memory save / forget / recall
+        // Memory commands
         Regex("^(?:remember that|remember|note that|don't forget that)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(clean)?.let { m ->
                 val fact = m.groupValues[1].trim()
@@ -152,29 +147,29 @@ class ZeroKeyAssistantEngine(
             }
         }
 
-        // 2. Direct phone actions & explicit "open Google/YouTube" commands ONLY
+        // Local device intents
         tryPhoneCommand(clean, low)?.let { return@withContext it }
 
-        // 3. Exact math calculator + percentage + live currency conversion
+        // Currency and arithmetic
         tryCurrencyConversion(low)?.let { return@withContext it }
         trySimpleMath(low)?.let { return@withContext it }
 
-        // 4. Live weather analysis (uses phone location automatically if no city named!)
+        // Live weather (falls back to device location when no city is specified)
         if (settings.webSearchEnabled && looksLikeWeatherQuery(low)) {
             fetchWeatherAnalysis(clean, low)?.let { return@withContext it }
         }
 
-        // 4b. Distance & travel time checking (uses phone location automatically!)
+        // Distance and driving ETA
         if (settings.webSearchEnabled && looksLikeDistanceQuery(low)) {
             fetchDistanceAnalysis(clean, low)?.let { return@withContext it }
         }
 
-        // 5. Multi-source web retrieval + AI analysis & synthesis (never opens Chrome!)
+        // Multi-source web retrieval and synthesis
         val shouldSearchWeb = settings.webSearchEnabled && looksLikeFactOrWebQuery(low, history)
         val snippets = if (shouldSearchWeb) gatherWebSnippets(clean) else emptyList()
         val sources = snippets.map { WebSource(title = it.title, uri = it.url) }.distinctBy { it.uri }.take(6)
 
-        // 6. Synthesize a thoughtful, direct Gemini-style answer via free LLM endpoint
+        // Try LLM synthesis across gathered snippets
         val synthesized = synthesizeWithFreeLlm(
             question = clean,
             snippets = snippets,
@@ -191,7 +186,7 @@ class ZeroKeyAssistantEngine(
             )
         }
 
-        // 7. Bulletproof local extractive multi-source analyzer (NEVER opens browser!)
+        // Fall back to extractive summary if synthesis is unavailable
         if (snippets.isNotEmpty()) {
             val analyzed = analyzeSnippetsLocally(clean, snippets)
             return@withContext ZeroKeyReply(
@@ -202,7 +197,7 @@ class ZeroKeyAssistantEngine(
             )
         }
 
-        // 8. Pure offline fallback (no network at all)
+        // Offline fallback
         ZeroKeyReply(
             text = "I couldn't reach the web right now to analyze \"$clean\". Please check your internet connection and ask again—I'll answer right here without leaving the app.",
             toolLabel = "Offline"
@@ -234,9 +229,6 @@ class ZeroKeyAssistantEngine(
         return true
     }
 
-    // ------------------------------------------------------------------
-    // Live Weather Analysis (Open-Meteo + Phone Location when omitted!)
-    // ------------------------------------------------------------------
     private suspend fun fetchWeatherAnalysis(raw: String, low: String): ZeroKeyReply? {
         val explicitCity = Regex("(?:weather|temperature|forecast|rain|hot|cold)(?:\\s+like)?\\s+(?:in|at|for|of)\\s+([a-zA-Z\\s,]+)", RegexOption.IGNORE_CASE)
             .find(raw)?.groupValues?.get(1)
@@ -316,9 +308,6 @@ class ZeroKeyAssistantEngine(
         }.getOrNull()
     }
 
-    // ------------------------------------------------------------------
-    // Live Distance & Road Travel Time (Phone Location + Open-Meteo + OSRM)
-    // ------------------------------------------------------------------
     private suspend fun fetchDistanceAnalysis(raw: String, low: String): ZeroKeyReply? {
         var originName: String? = null
         var destName: String? = null
@@ -428,9 +417,6 @@ class ZeroKeyAssistantEngine(
         else -> "Variable conditions"
     }
 
-    // ------------------------------------------------------------------
-    // Multi-Source Web Retrieval (DDG Lite + DDG Instant + Wikipedia)
-    // ------------------------------------------------------------------
     private fun gatherWebSnippets(query: String): List<WebSnippet> {
         val collected = mutableListOf<WebSnippet>()
         val seenUrls = mutableSetOf<String>()
@@ -443,7 +429,7 @@ class ZeroKeyAssistantEngine(
             collected.add(WebSnippet(cleanTitle, s.url, cleanText))
         }
 
-        // 1. DuckDuckGo Lite Search (real live web results for ANY query!)
+        // DuckDuckGo Lite HTML results
         runCatching {
             val enc = URLEncoder.encode(query, "UTF-8")
             val req = Request.Builder()
@@ -459,7 +445,7 @@ class ZeroKeyAssistantEngine(
             }
         }
 
-        // 2. DuckDuckGo Instant Answer JSON (great for concise facts)
+        // DuckDuckGo Instant Answer JSON
         runCatching {
             val enc = URLEncoder.encode(query, "UTF-8")
             val req = Request.Builder()
@@ -479,7 +465,7 @@ class ZeroKeyAssistantEngine(
             }
         }
 
-        // 3. Wikipedia Search + Top Article Summary
+        // Wikipedia search and lead summary
         if (collected.size < 5) {
             runCatching {
                 val topic = query
@@ -519,7 +505,7 @@ class ZeroKeyAssistantEngine(
     }
 
     private fun parseDuckDuckGoLite(html: String): List<WebSnippet> {
-        // Order-independent attribute matching — DDG Lite puts href="..." BEFORE class='result-link'!
+        // DDG Lite renders href before class, so parse attributes independently.
         val linkTagRegex = Pattern.compile(
             "<a\\b[^>]*class\\s*=\\s*['\"]result-link['\"][^>]*>(.*?)</a>",
             Pattern.DOTALL or Pattern.CASE_INSENSITIVE
@@ -564,9 +550,6 @@ class ZeroKeyAssistantEngine(
         return results
     }
 
-    // ------------------------------------------------------------------
-    // Free No-Key LLM Synthesis (Pollinations OpenAI-compatible API)
-    // ------------------------------------------------------------------
     private fun synthesizeWithFreeLlm(
         question: String,
         snippets: List<WebSnippet>,
@@ -576,7 +559,7 @@ class ZeroKeyAssistantEngine(
     ): String? {
         return runCatching {
             val sysPrompt = buildString {
-                appendLine("You are ${settings.assistantName}, a smart, helpful AI assistant just like Google Gemini.")
+                appendLine("You are ${settings.assistantName}, a concise and helpful personal assistant.")
                 if (settings.systemPersona.isNotBlank()) {
                     appendLine(settings.systemPersona.trim())
                 }
@@ -647,9 +630,6 @@ class ZeroKeyAssistantEngine(
         }.getOrNull()
     }
 
-    // ------------------------------------------------------------------
-    // Built-In Extractive Multi-Source Analyzer (offline/fallback)
-    // ------------------------------------------------------------------
     private fun analyzeSnippetsLocally(question: String, snippets: List<WebSnippet>): String {
         val stopWords = setOf(
             "the", "is", "are", "was", "were", "what", "who", "when", "where", "why", "how",
@@ -705,9 +685,6 @@ class ZeroKeyAssistantEngine(
             .trim()
     }
 
-    // ------------------------------------------------------------------
-    // Safe Phone Commands (only opens browser when explicitly asked!)
-    // ------------------------------------------------------------------
     private fun tryPhoneCommand(raw: String, low: String): ZeroKeyReply? {
         if (low.contains("what time") || low == "time" || low.contains("current time")) {
             val now = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())

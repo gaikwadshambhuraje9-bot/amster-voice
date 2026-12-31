@@ -86,7 +86,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                 it.copy(
                     isWakeListening = listening,
                     statusHint = if (it.phase == LivePhase.DISCONNECTED) {
-                        if (listening) "Listening for \"Hey Amshu\"…" else "Standby · tap Live or mic"
+                        if (listening) "Listening for \"Hey Sora\"…" else "Standby"
                     } else {
                         it.statusHint
                     }
@@ -150,7 +150,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
             if (shouldContinueVoice) {
-                // Continuous hands-free conversation loop just like a real assistant!
+                // Re-arm listening after playback completes for continuous hands-free chat.
                 viewModelScope.launch {
                     delay(360)
                     if (_uiState.value.isLiveOverlayOpen && _uiState.value.phase == LivePhase.LISTENING) {
@@ -328,7 +328,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     fun onForegroundChanged(inForeground: Boolean) {
         isInForeground = inForeground
         if (!inForeground) {
-            // Pause wake-word standby in background for privacy & battery
+            // Pause wake-word standby while backgrounded.
             wakeListener.stop()
         } else {
             syncWakeWordState()
@@ -366,7 +366,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         val cfg = settings.value
         wakeListener.stop()
 
-        // Zero-Key Built-In Free Mode: works immediately with NO Gemini API key!
+        // Without a Gemini API key, use the built-in local speech + free web engine.
         if (cfg.apiKey.isBlank()) {
             _uiState.update {
                 it.copy(
@@ -602,10 +602,8 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * Gemini-style text & online search query.
-     * - When in an active Live voice call, forwards directly to the live session.
-     * - Otherwise uses Gemini REST API with real-time Google Search grounding and
-     *   displays clickable source chips right below the answer!
+     * Routes text queries to the live WebSocket when connected, the Gemini REST
+     * search endpoint when an API key is configured, or the built-in engine otherwise.
      */
     fun sendTextMessage(rawText: String) {
         val text = rawText.trim()
@@ -644,7 +642,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
 
-        // Built-In Free Mode (no API key needed!)
+        // Local mode (no API key configured).
         if (settings.value.apiKey.isBlank()) {
             handleZeroKeyQuery(
                 rawText = prompt,
@@ -737,7 +735,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                             .put("message", res.message)
                     }
 
-                    // --- Safe, privacy-respecting Android phone actions ---
+                    // Local device actions
                     "open_app" -> {
                         val name = call.args.optString("app_name")
                         showTransientTool("Opening $name…")

@@ -66,7 +66,7 @@ class LocationHelper(context: Context) {
             if (!hasLocationPermission()) return@withContext null
             val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
-            // 1. Check fresh cached last-known location (< 15 min old) first for instant response
+            // Reuse a recent cached fix (< 15 min) before requesting a fresh one.
             val bestCached = getBestLastKnown(lm)
             val isFresh = bestCached != null &&
                 (System.currentTimeMillis() - bestCached.time) < 15 * 60_000L

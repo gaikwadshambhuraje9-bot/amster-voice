@@ -8,10 +8,8 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.max
 
 /**
- * Privacy-safe attachment helper for:
- * - Camera snap bitmaps (resized JPEG)
- * - User-picked files (TXT, MD, CSV, JSON, XML, HTML, code, logs, PDF) via Android
- *   Storage Access Framework — zero broad storage permissions required!
+ * Utility for reading user-selected files via Storage Access Framework and
+ * compressing captured camera bitmaps before upload.
  */
 object AttachmentHelper {
 
@@ -126,7 +124,7 @@ object AttachmentHelper {
         }
     }
 
-    /** Lightweight best-effort ASCII/UTF-8 literal extraction from uncompressed PDF streams. */
+    /** Extracts readable ASCII literals from uncompressed PDF streams as a fallback. */
     private fun extractReadablePdfText(bytes: ByteArray): String {
         val raw = bytes.toString(Charsets.ISO_8859_1)
         val matches = Regex("\\(([^()\\\\]{3,160})\\)").findAll(raw)

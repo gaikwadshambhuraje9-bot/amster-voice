@@ -418,7 +418,7 @@ class GeminiLiveClient(
                         .put("name", "control_pc")
                         .put(
                             "description",
-                            "Execute a voice command on the user's Windows PC via the Amster PC Bridge (e.g., 'open vs code', 'set volume to 40', 'mute', 'take a screenshot', 'battery status', 'search youtube for lofi')."
+                            "Execute a voice command on the user's Windows PC via the configured PC bridge (e.g., 'open vs code', 'set volume to 40', 'mute', 'take a screenshot', 'battery status')."
                         )
                         .put(
                             "parameters",

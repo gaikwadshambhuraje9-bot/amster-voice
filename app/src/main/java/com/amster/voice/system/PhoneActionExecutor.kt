@@ -25,15 +25,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Gemini-level Android phone controller.
- *
- * Handles real Clock app timers/alarms (EXTRA_SKIP_UI = true so they start
- * immediately inside the system Clock app!), brightness, ringer/DND, Android 10+
- * floating Settings panels, flashlight, volume, media, camera, app launching,
- * navigation, and pre-filled call/SMS/email/calendar drafts.
- *
- * Still NEVER reads private SMS, call logs, contacts, notifications, emails,
- * or gallery files without user action.
+ * Executes Android system actions via standard intents and system managers.
+ * Does not request sensitive read permissions (SMS, contacts, call logs, or notifications).
  */
 class PhoneActionExecutor(private val context: Context) {
 
@@ -92,7 +85,7 @@ class PhoneActionExecutor(private val context: Context) {
             putExtra(AlarmClock.EXTRA_HOUR, h)
             putExtra(AlarmClock.EXTRA_MINUTES, m)
             if (label.isNotBlank()) putExtra(AlarmClock.EXTRA_MESSAGE, label.trim())
-            putExtra(AlarmClock.EXTRA_SKIP_UI, true) // set directly in Clock app!
+            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return startIntentDirect(
@@ -113,7 +106,7 @@ class PhoneActionExecutor(private val context: Context) {
         val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
             putExtra(AlarmClock.EXTRA_LENGTH, secs)
             if (label.isNotBlank()) putExtra(AlarmClock.EXTRA_MESSAGE, label.trim())
-            putExtra(AlarmClock.EXTRA_SKIP_UI, true) // start right inside Clock app!
+            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return startIntentDirect(
@@ -171,7 +164,7 @@ class PhoneActionExecutor(private val context: Context) {
                 Uri.parse("package:${appContext.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { appContext.startActivity(permIntent) }
-            return error("Please allow \"Modify system settings\" for Amshu so I can change screen brightness directly.")
+            return error("Allow \"Modify system settings\" for Sora to adjust screen brightness.")
         }
 
         val cr = appContext.contentResolver
@@ -208,7 +201,7 @@ class PhoneActionExecutor(private val context: Context) {
         }
     }
 
-    /** Switches ringer mode (normal / vibrate / silent) just like Gemini. */
+    /** Changes ringer mode (normal, vibrate, or silent). */
     fun setRingerMode(mode: String): JSONObject {
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -221,7 +214,7 @@ class PhoneActionExecutor(private val context: Context) {
             val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { appContext.startActivity(intent) }
-            return error("Please grant Do Not Disturb access to Amshu so I can enable Silent mode.")
+            return error("Allow Do Not Disturb access for Sora to switch to Silent mode.")
         }
         return try {
             am.ringerMode = target
@@ -243,7 +236,7 @@ class PhoneActionExecutor(private val context: Context) {
             val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { appContext.startActivity(intent) }
-            return error("Please allow Do Not Disturb access for Amshu so I can toggle DND.")
+            return error("Allow Do Not Disturb access for Sora to toggle DND.")
         }
         return try {
             nm.setInterruptionFilter(
@@ -381,10 +374,7 @@ class PhoneActionExecutor(private val context: Context) {
         return startIntentDirect(intent, "Opened Calendar to confirm \"$title\".")
     }
 
-    /**
-     * Opens EVERY Android settings panel / floating quick-settings panel that
-     * Google Gemini can access (using Android 10+ Settings.Panel where available!).
-     */
+    /** Opens Android settings screens or Android 10+ quick panels. */
     fun openSettings(panel: String): JSONObject {
         val key = panel.lowercase(Locale.getDefault()).trim()
         val isQ = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q

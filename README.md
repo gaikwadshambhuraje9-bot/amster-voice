@@ -12,6 +12,6 @@ A calm, human-crafted Android AI assistant built with **Kotlin + Jetpack Compose
 
 ## Install
 
-1. Download **`Sora-v3.0.0.apk`** from the **[Releases](https://github.com/gaikwadshambhuraje9-bot/amster-voice/releases/latest)** page and tap to install.
+1. Download **`Sora-v3.0.1.apk`** from the **[Releases](https://github.com/gaikwadshambhuraje9-bot/amster-voice/releases/latest)** page and tap to install.
 2. Open **Sora** — ready to use immediately with **no API key required**.
 3. Optional: add your own free Google AI Studio key (`https://aistudio.google.com/apikey`) in **Settings** to unlock **Gemini Live** native audio & image vision.

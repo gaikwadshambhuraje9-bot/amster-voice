@@ -223,7 +223,7 @@ private fun SoraChatHome(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        // Quiet, balanced top bar (like Things / Claude / Apple Notes)
+        // Top navigation bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -694,7 +694,7 @@ private fun SoraWelcomeCanvas(
 
         Spacer(Modifier.height(28.dp))
 
-        // Clean hairline editorial prompt rows (feels genuinely human-designed!)
+        // Suggested prompts
         val prompts = listOf(
             "What’s the weather right now?" to "What's the weather right now?",
             "Set a 5 minute timer for tea" to "Set a 5 minute timer called tea",
@@ -832,7 +832,7 @@ private fun SoraMessageItem(
         }
 
         else -> {
-            // Unboxed, calm editorial assistant prose — like Claude & real reader apps
+            // Assistant reply
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)

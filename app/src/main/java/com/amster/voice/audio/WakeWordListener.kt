@@ -11,15 +11,9 @@ import android.speech.SpeechRecognizer
 import java.util.Locale
 
 /**
- * Reliable Wake-Word Standby Listener for all Android phones.
- *
- * Key fixes for real-world Android devices:
- * - Does NOT force EXTRA_PREFER_OFFLINE (which breaks silently with
- *   ERROR_LANGUAGE_UNAVAILABLE on phones without offline packs downloaded).
- * - Matches common phonetic speech-to-text variants of "Amshu"
- *   (e.g. "anshu", "am su", "am shoe", "amsho", "omshu", "amsu", "am sue").
- * - Uses safe exponential backoff on busy/client errors and cleanly resets
- *   SpeechRecognizer so it doesn't freeze after silence timeouts.
+ * Continuous wake-word listener backed by Android's SpeechRecognizer.
+ * Uses online/hybrid recognition by default because many devices lack
+ * pre-downloaded offline packs, and backs off on busy/client errors.
  */
 class WakeWordListener(
     private val context: Context,
@@ -33,8 +27,8 @@ class WakeWordListener(
     private var consecutiveErrors = 0
     private var userWakePhrases: List<String> = listOf("hey sora", "ok sora", "okay sora", "sora")
 
-    // Phonetic aliases so Google/Samsung/OEM STT reliably recognizes "Sora"
-    private val phoneticAmshuAliases = listOf(
+    // Common phonetic transcriptions Android STT produces for "Sora"
+    private val wakeAliases = listOf(
         "hey sora", "ok sora", "okay sora", "hi sora", "sora",
         "hey sara", "ok sara", "okay sara", "sara", "sarah",
         "hey zora", "ok zora", "zora", "saura", "so ra", "sorah"
@@ -155,7 +149,7 @@ class WakeWordListener(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            // Keep online/hybrid default so devices without offline packs work cleanly!
+            // Avoid forcing offline mode; many devices lack local language packs.
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1500L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
@@ -182,7 +176,7 @@ class WakeWordListener(
     }
 
     private fun checkWake(candidates: List<String>): String? {
-        val allPhrases = (userWakePhrases + phoneticAmshuAliases)
+        val allPhrases = (userWakePhrases + wakeAliases)
             .distinct()
             .sortedByDescending { it.length }
 

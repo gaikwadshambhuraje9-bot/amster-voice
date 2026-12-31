@@ -26,9 +26,7 @@ data class SearchChatResult(
 )
 
 /**
- * Gemini REST API client with real-time Google Search grounding so typed
- * queries in the home search bar return up-to-date answers with source links,
- * just like the official Gemini app.
+ * REST client for Gemini generateContent with optional Google Search grounding.
  */
 class GeminiSearchClient {
 

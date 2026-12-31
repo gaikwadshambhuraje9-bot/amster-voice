@@ -14,8 +14,8 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Built-in Android Speech-to-Text + Text-to-Speech engine so Amster works
- * immediately with natural voice input & spoken replies even with ZERO API key!
+ * Wrapper around Android SpeechRecognizer and TextToSpeech used when no cloud
+ * voice session is active.
  */
 class LocalSpeechEngine(
     private val context: Context,

@@ -7,10 +7,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.amster.voice.MainActivity
 
-/**
- * Android Quick Settings Tile ("Amster") so users can swipe down from any app
- * on any Android 7.0+ phone and immediately talk to Amster.
- */
+/** Quick Settings tile to launch Sora from any screen. */
 class AmsterTileService : TileService() {
 
     override fun onStartListening() {

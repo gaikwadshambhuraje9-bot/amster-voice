@@ -34,20 +34,20 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK for Release
-        run: cp app/build/outputs/apk/debug/app-debug.apk Sora-v3.0.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Sora-v3.0.1.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: sora-debug-apk
-          path: Sora-v3.0.0.apk
+          path: Sora-v3.0.1.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Sora-v3.0.0.apk
+          files: Sora-v3.0.1.apk
           generate_release_notes: true
           name: Sora ${{ github.ref_name }}
           body: |

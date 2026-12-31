@@ -42,7 +42,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.amster.voice.camera.ImageEncoder
-import com.amster.voice.ui.theme.AmsterColors
+import com.amster.voice.ui.theme.SoraTheme
 import java.util.concurrent.Executors
 
 @Composable
@@ -51,6 +51,7 @@ fun CameraVisionPreview(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val c = SoraTheme.colors
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var lensFacing by remember { mutableIntStateOf(CameraSelector.LENS_FACING_BACK) }
@@ -70,8 +71,8 @@ fun CameraVisionPreview(
             .fillMaxWidth()
             .height(210.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(AmsterColors.Surface)
-            .border(1.dp, AmsterColors.Cyan.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+            .background(c.surface)
+            .border(1.dp, c.border, RoundedCornerShape(24.dp))
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -130,12 +131,12 @@ fun CameraVisionPreview(
                 Icon(
                     imageVector = Icons.Rounded.Visibility,
                     contentDescription = null,
-                    tint = AmsterColors.Cyan,
+                    tint = c.accent,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = "LIVE VISION",
-                    color = AmsterColors.TextPrimary,
+                    color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.8.sp

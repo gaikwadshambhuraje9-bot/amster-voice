@@ -70,6 +70,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     private var pendingTextAfterConnect: Pair<String, ByteArray?>? = null
     private var isInForeground = true
     private var hasMicPermission = false
+    private var endVoiceAfterSpeech = false
 
     private val wakeListener = WakeWordListener(
         context = application,
@@ -119,15 +120,44 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update { it.copy(inputLevel = it.inputLevel * 0.4f + lvl * 0.6f) }
         },
         onSpeakingChanged = { speaking ->
-            _uiState.update {
-                if (settings.value.apiKey.isNotBlank() || it.isDictating) it
-                else it.copy(
-                    phase = if (speaking) LivePhase.SPEAKING else LivePhase.DISCONNECTED,
-                    outputLevel = if (speaking) 0.6f else 0f,
-                    statusHint = if (speaking) "${settings.value.assistantName} is speaking…" else "Tap the orb to talk again"
-                )
+            val shouldContinueVoice = !speaking &&
+                settings.value.apiKey.isBlank() &&
+                _uiState.value.isLiveOverlayOpen &&
+                !_uiState.value.isMuted &&
+                !_uiState.value.isDictating &&
+                !endVoiceAfterSpeech
+
+            if (endVoiceAfterSpeech && !speaking) {
+                endVoiceAfterSpeech = false
+                endLiveSession()
+                return@LocalSpeechEngine
             }
-            if (!speaking && settings.value.apiKey.isBlank()) {
+
+            _uiState.update {
+                if (settings.value.apiKey.isNotBlank() || it.isDictating) {
+                    if (!speaking) it.copy(speakingMessageId = null) else it
+                } else {
+                    it.copy(
+                        phase = if (speaking) LivePhase.SPEAKING else if (shouldContinueVoice) LivePhase.LISTENING else LivePhase.DISCONNECTED,
+                        outputLevel = if (speaking) 0.6f else 0f,
+                        speakingMessageId = if (!speaking) null else it.speakingMessageId,
+                        statusHint = when {
+                            speaking -> "Speaking…"
+                            shouldContinueVoice -> "Listening…"
+                            else -> "Tap to talk"
+                        }
+                    )
+                }
+            }
+            if (shouldContinueVoice) {
+                // Continuous hands-free conversation loop just like a real assistant!
+                viewModelScope.launch {
+                    delay(360)
+                    if (_uiState.value.isLiveOverlayOpen && _uiState.value.phase == LivePhase.LISTENING) {
+                        localSpeech.startListeningOnce()
+                    }
+                }
+            } else if (!speaking && settings.value.apiKey.isBlank()) {
                 syncWakeWordState()
             }
         },
@@ -391,6 +421,14 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
     ) {
         val prompt = rawText.trim()
         if (prompt.isEmpty() && attachedFile == null && !hasImage) return
+
+        // Graceful voice goodbye stops the continuous hands-free loop
+        val lowStop = prompt.lowercase().trimEnd('.', '!', '?')
+        if (speakReply && lowStop in setOf("bye", "goodbye", "stop", "stop listening", "that's all", "exit", "close voice")) {
+            endVoiceAfterSpeech = true
+            localSpeech.speak("Okay, talk soon.")
+            return
+        }
         val displayPrompt = buildString {
             if (attachedFile != null) append("📎 ${attachedFile.name}\n")
             if (hasImage) append("📷 Photo\n")
@@ -439,7 +477,19 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun toggleSpeakMessage(messageId: String, text: String) {
+        if (_uiState.value.speakingMessageId == messageId) {
+            localSpeech.stopSpeaking()
+            _uiState.update { it.copy(speakingMessageId = null) }
+        } else {
+            val clean = text.replace("**", "").replace("*", "")
+            _uiState.update { it.copy(speakingMessageId = messageId) }
+            localSpeech.speak(clean)
+        }
+    }
+
     fun endLiveSession() {
+        endVoiceAfterSpeech = false
         pendingTextAfterConnect = null
         localSpeech.stopListening()
         localSpeech.stopSpeaking()

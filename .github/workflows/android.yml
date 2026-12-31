@@ -34,28 +34,28 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK for Release
-        run: cp app/build/outputs/apk/debug/app-debug.apk Amshu-v2.0.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Sora-v3.0.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: amshu-debug-apk
-          path: Amshu-v2.0.0.apk
+          name: sora-debug-apk
+          path: Sora-v3.0.0.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Amshu-v2.0.0.apk
+          files: Sora-v3.0.0.apk
           generate_release_notes: true
-          name: Amshu ${{ github.ref_name }}
+          name: Sora ${{ github.ref_name }}
           body: |
             ### Direct Android APK Download (`Android 7.0 – 15+`)
-            Download **`Amshu-v2.0.0.apk`** below and tap to install on your phone.
+            Download **`Sora-v3.0.0.apk`** below and tap to install on your phone.
 
-            **New in Amshu v2.0.0 — Complete "Obsidian Aurora" Redesign + Voice / Camera / Files + AS Logo:**
-            - **Brand-New Interlocking `AS` Monogram Logo:** Electric Teal **A** interlocked with Warm Amber-Gold → Coral **S** across adaptive vector, Quick Settings tile, and all PNG densities (`mdpi`–`xxxhdpi`).
-            - **Completely Distinct Modern UI:** Matte charcoal-carbon + Electric Teal + Warm Amber-Gold + Coral, floating glass pill header with **AS** badge, 2×2 **Bento Command Deck**, card-style AI answers with left accent bar & rich **bold** markdown rendering, and a glowing **Live** voice orb.
-            - **Inline Voice Input, Camera Snap & File Uploads:** Tap **`+`** to choose **Camera**, **Gallery**, or **File** (PDF, TXT, MD, CSV, JSON, code) — zero broad storage permissions required! Tap the **Mic** right inside the chat bar to speak directly into any conversation.
-            - Keeps ALL Amshu powers: in-app multi-source web analysis (no browser jumps!), Clock app timers & alarms, GPS/network weather & OSRM road distance, brightness/ringer/DND & all Gemini-level Android settings!
+            **New in Sora v3.0.0 — Rebranded, Human-Crafted Design & Full Assistant Experience:**
+            - **Renamed to `Sora`** with a calm, minimal rising-horizon terracotta logo (locked name).
+            - **Warm Light & Dark Theme** following your phone's system setting — warm paper light (`#FAF9F5`) & warm charcoal dark (`#141413`), muted terracotta accent, editorial serif headings, generous whitespace, and zero neon clutter across every screen.
+            - **Continuous Hands-Free Voice Loop** (say *"bye"* or *"stop"* to finish), plus **Read Aloud** & **Copy** buttons on every AI answer and a one-tap **New Chat** button.
+            - **Smarter Everyday Tools (No API Key Needed!):** Live **currency conversion** (`100 USD to INR`), **percentage & math calculator** (`18% of 2400`), **named Clock app timers & alarms**, live **in-app web analysis**, **location weather & road distance**, **camera snap**, **file analysis** (PDF/TXT/CSV/code), **inline voice input**, and **“Hey Sora”** wake word!

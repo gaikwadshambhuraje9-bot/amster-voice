@@ -155,7 +155,8 @@ class ZeroKeyAssistantEngine(
         // 2. Direct phone actions & explicit "open Google/YouTube" commands ONLY
         tryPhoneCommand(clean, low)?.let { return@withContext it }
 
-        // 3. Exact math calculator
+        // 3. Exact math calculator + percentage + live currency conversion
+        tryCurrencyConversion(low)?.let { return@withContext it }
         trySimpleMath(low)?.let { return@withContext it }
 
         // 4. Live weather analysis (uses phone location automatically if no city named!)
@@ -822,23 +823,25 @@ class ZeroKeyAssistantEngine(
             return ZeroKeyReply(phoneActions.openCamera().optString("message"), toolLabel = "Camera")
         }
 
-        Regex("(?:timer|countdown).*?(\\d+)\\s*(second|sec|s|minute|min|m|hour|hr|h)").find(low)?.let { m ->
+        Regex("(?:timer|countdown).*?(\\d+)\\s*(second|sec|s|minute|min|m|hour|hr|h)(?:\\s+(?:called|named|for)\\s+([a-zA-Z0-9 ]+))?").find(low)?.let { m ->
             val num = m.groupValues[1].toIntOrNull() ?: return@let
             val unit = m.groupValues[2]
+            val label = m.groupValues.getOrNull(3)?.trim().orEmpty()
             val secs = when {
                 unit.startsWith("h") -> num * 3600
                 unit.startsWith("m") -> num * 60
                 else -> num
             }
-            return ZeroKeyReply(phoneActions.setTimer(secs).optString("message"), toolLabel = "Timer started")
+            return ZeroKeyReply(phoneActions.setTimer(secs, label).optString("message"), toolLabel = if (label.isNotEmpty()) "Timer · $label" else "Timer started")
         }
-        Regex("(?:alarm|wake me).*?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(low)?.let { m ->
+        Regex("(?:alarm|wake me).*?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?(?:\\s+(?:called|named|for)\\s+([a-zA-Z0-9 ]+))?").find(low)?.let { m ->
             var h = m.groupValues[1].toIntOrNull() ?: return@let
             val min = m.groupValues[2].toIntOrNull() ?: 0
             val ampm = m.groupValues[3]
+            val label = m.groupValues.getOrNull(4)?.trim().orEmpty()
             if (ampm == "pm" && h in 1..11) h += 12
             if (ampm == "am" && h == 12) h = 0
-            return ZeroKeyReply(phoneActions.setAlarm(h, min).optString("message"), toolLabel = "Alarm set")
+            return ZeroKeyReply(phoneActions.setAlarm(h, min, label).optString("message"), toolLabel = if (label.isNotEmpty()) "Alarm · $label" else "Alarm set")
         }
         Regex("^(?:navigate to|directions to|take me to)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(raw)?.let { m ->
@@ -863,7 +866,7 @@ class ZeroKeyAssistantEngine(
             }
         Regex("^(?:draft an email|draft email)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(raw)?.let { m ->
-                return ZeroKeyReply(phoneActions.draftEmail(subject = "Message from Amshu", body = m.groupValues[1].trim()).optString("message"), toolLabel = "Email draft")
+                return ZeroKeyReply(phoneActions.draftEmail(subject = "Message from Sora", body = m.groupValues[1].trim()).optString("message"), toolLabel = "Email draft")
             }
         if (low.contains("setting")) {
             val panel = when {
@@ -908,7 +911,43 @@ class ZeroKeyAssistantEngine(
         return null
     }
 
+    private fun tryCurrencyConversion(low: String): ZeroKeyReply? {
+        val m = Regex("(?:convert|what(?:'s| is)|how much is)?\\s*(\\d+(?:\\.\\d+)?)\\s*([a-z]{3})\\s+(?:to|in|into)\\s+([a-z]{3})").find(low)
+            ?: return null
+        val amount = m.groupValues[1].toDoubleOrNull() ?: return null
+        val from = m.groupValues[2].uppercase(Locale.US)
+        val to = m.groupValues[3].uppercase(Locale.US)
+        val known = setOf("USD", "INR", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "CNY", "AED", "SGD", "SAR", "KRW", "BRL", "MXN", "RUB", "ZAR", "NZD", "HKD", "THB", "IDR", "MYR", "PHP", "BDT", "PKR", "LKR", "NPR")
+        if (from !in known || to !in known || from == to) return null
+
+        return runCatching {
+            val req = Request.Builder().url("https://open.er-api.com/v6/latest/$from").get().build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val rate = JSONObject(resp.body?.string().orEmpty())
+                    .optJSONObject("rates")?.optDouble(to) ?: return@use null
+                if (rate <= 0.0) return@use null
+                val result = amount * rate
+                ZeroKeyReply(
+                    text = "**${String.format(Locale.US, "%.2f", amount)} $from** is about **${String.format(Locale.US, "%.2f", result)} $to** right now (1 $from ≈ ${String.format(Locale.US, "%.4f", rate)} $to).",
+                    sources = listOf(WebSource("ExchangeRate-API", "https://open.er-api.com/")),
+                    searchQueries = listOf("$amount $from to $to"),
+                    toolLabel = "Live exchange rate"
+                )
+            }
+        }.getOrNull()
+    }
+
     private fun trySimpleMath(low: String): ZeroKeyReply? {
+        // Percentage: "18% of 2400" / "15 percent of 800"
+        Regex("(\\d+(?:\\.\\d+)?)\\s*(?:%|percent)\\s+of\\s+(\\d+(?:\\.\\d+)?)").find(low)?.let { m ->
+            val pct = m.groupValues[1].toDoubleOrNull() ?: return@let
+            val total = m.groupValues[2].toDoubleOrNull() ?: return@let
+            val res = (pct / 100.0) * total
+            val fmt = if (res % 1.0 == 0.0) res.toLong().toString() else String.format(Locale.US, "%.4f", res).trimEnd('0').trimEnd('.')
+            return ZeroKeyReply("${pct}% of $total is **$fmt**.", toolLabel = "Calculator")
+        }
+
         val cleaned = low
             .replace("what is", "")
             .replace("what's", "")

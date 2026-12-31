@@ -1,7 +1,6 @@
 package com.amster.voice.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,15 +25,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.amster.voice.data.LivePhase
-import com.amster.voice.ui.theme.AmsterColors
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import com.amster.voice.ui.theme.SoraTheme
 
 /**
- * Gemini-inspired fluid glowing plasma orb that breathes when idle,
- * pulses rapidly while listening to your voice, swirls while thinking,
- * and radiates vivid cyan-violet waves when speaking.
+ * Calm, tactile, human-crafted Voice Orb inspired by warm ceramic and paper:
+ * gentle concentric ripples & warm terracotta breathing sphere — zero neon glow.
  */
 @Composable
 fun VoiceOrb(
@@ -42,74 +37,50 @@ fun VoiceOrb(
     inputLevel: Float,
     outputLevel: Float,
     modifier: Modifier = Modifier,
-    size: Dp = 250.dp,
+    size: Dp = 230.dp,
     onClick: () -> Unit = {}
 ) {
-    val infinite = rememberInfiniteTransition(label = "orb")
-    val spin by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (phase == LivePhase.THINKING) 2600 else 7200, easing = LinearEasing)
-        ),
-        label = "spin"
-    )
+    val c = SoraTheme.colors
+    val infinite = rememberInfiniteTransition(label = "sora_orb")
     val breathe by infinite.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
+        initialValue = 0.96f,
+        targetValue = 1.04f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "breathe"
     )
+    val ripple by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ripple"
+    )
 
-    val energyTarget = when (phase) {
+    val rawEnergy = when (phase) {
         LivePhase.LISTENING -> inputLevel.coerceIn(0f, 1f)
-        LivePhase.SPEAKING -> (outputLevel.coerceIn(0f, 1f) * 1.15f).coerceAtMost(1f)
-        LivePhase.THINKING -> 0.45f
-        LivePhase.CONNECTING -> 0.3f
-        LivePhase.ERROR -> 0.1f
-        LivePhase.DISCONNECTED -> 0.05f
+        LivePhase.SPEAKING -> (outputLevel.coerceIn(0f, 1f) * 1.1f).coerceAtMost(1f)
+        LivePhase.THINKING -> 0.35f
+        LivePhase.CONNECTING -> 0.2f
+        else -> 0f
     }
-
-    val smoothEnergy by animateFloatAsState(
-        targetValue = energyTarget,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 260f),
+    val energy by animateFloatAsState(
+        targetValue = rawEnergy,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 220f),
         label = "energy"
     )
 
-    val (c1, c2, c3) = when (phase) {
-        LivePhase.DISCONNECTED -> Triple(
-            Color(0xFF0F4C4A),
-            Color(0xFF664410),
-            Color(0xFF4A1D24)
-        )
-        LivePhase.CONNECTING -> Triple(
-            AmsterColors.Cyan.copy(alpha = 0.85f),
-            AmsterColors.Teal,
-            AmsterColors.Amber
-        )
-        LivePhase.LISTENING -> Triple(
-            AmsterColors.Cyan,
-            Color(0xFF0EA5E9),
-            Color(0xFF34D399)
-        )
-        LivePhase.THINKING -> Triple(
-            AmsterColors.Amber,
-            AmsterColors.Coral,
-            AmsterColors.Cyan
-        )
-        LivePhase.SPEAKING -> Triple(
-            AmsterColors.Cyan,
-            AmsterColors.Amber,
-            AmsterColors.Coral
-        )
-        LivePhase.ERROR -> Triple(
-            AmsterColors.Red,
-            AmsterColors.Amber,
-            Color(0xFF7F1D1D)
-        )
+    val coreColor = when (phase) {
+        LivePhase.ERROR -> c.danger
+        LivePhase.DISCONNECTED -> if (c.isDark) Color(0xFF3A3632) else Color(0xFFCFCAC0)
+        LivePhase.LISTENING -> c.accent
+        LivePhase.THINKING -> if (c.isDark) Color(0xFFC2906C) else Color(0xFFB36A4C)
+        LivePhase.SPEAKING -> c.accent
+        LivePhase.CONNECTING -> c.accent.copy(alpha = 0.78f)
     }
 
     val interaction = remember { MutableInteractionSource() }
@@ -122,101 +93,48 @@ fun VoiceOrb(
         Canvas(modifier = Modifier.size(size)) {
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val maxR = this.size.minDimension / 2f
-            val rad = Math.toRadians(spin.toDouble())
-            val scale = breathe + smoothEnergy * 0.2f
-            val coreR = maxR * 0.44f * scale
+            val baseR = maxR * 0.44f * (breathe + energy * 0.16f)
 
-            // 1. Wide ambient atmospheric aura
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        c1.copy(alpha = 0.36f + smoothEnergy * 0.25f),
-                        c2.copy(alpha = 0.20f + smoothEnergy * 0.12f),
-                        c3.copy(alpha = 0.08f),
-                        Color.Transparent
-                    ),
-                    center = center,
-                    radius = maxR * (0.95f + smoothEnergy * 0.12f)
-                ),
-                radius = maxR,
-                center = center
-            )
-
-            // 2. Orbiting plasma lobes (gives the living Gemini gradient feel)
-            for (i in 0 until 3) {
-                val angle = rad + i * (2.0 * PI / 3.0)
-                val dist = maxR * (0.14f + smoothEnergy * 0.08f)
-                val lobeCenter = Offset(
-                    center.x + (cos(angle) * dist).toFloat(),
-                    center.y + (sin(angle) * dist).toFloat()
-                )
-                val lobeColor = when (i) {
-                    0 -> c1
-                    1 -> c2
-                    else -> c3
-                }
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            lobeColor.copy(alpha = 0.72f),
-                            lobeColor.copy(alpha = 0.18f),
-                            Color.Transparent
-                        ),
-                        center = lobeCenter,
-                        radius = coreR * 1.48f
-                    ),
-                    radius = coreR * 1.48f,
-                    center = lobeCenter
-                )
-            }
-
-            // 3. Reactive outer waveform ring when live
+            // Subtle tactile concentric ring when actively listening or speaking
             if (phase == LivePhase.LISTENING || phase == LivePhase.SPEAKING || phase == LivePhase.THINKING) {
+                val ringR = baseR * (1.12f + ripple * 0.55f)
                 drawCircle(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(c1, c2, c3, c1),
-                        center = center
-                    ),
-                    radius = coreR * (1.28f + smoothEnergy * 0.25f),
+                    color = coreColor.copy(alpha = (1f - ripple) * (0.28f + energy * 0.22f)),
+                    radius = ringR,
                     center = center,
-                    alpha = 0.38f + smoothEnergy * 0.35f,
-                    style = Stroke(width = 2.dp.toPx() + smoothEnergy * 3.dp.toPx())
+                    style = Stroke(width = 1.5.dp.toPx())
                 )
             }
 
-            // 4. Glossy inner luminous core
+            // Soft ambient halo
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (phase == LivePhase.DISCONNECTED) 0.32f else 0.78f),
-                        c1.copy(alpha = 0.9f),
-                        c2.copy(alpha = 0.75f),
-                        c3.copy(alpha = 0.22f)
-                    ),
-                    center = Offset(
-                        center.x + (cos(rad * 0.7) * coreR * 0.18f).toFloat(),
-                        center.y + (sin(rad * 0.7) * coreR * 0.18f).toFloat()
-                    ),
-                    radius = coreR * 1.1f
-                ),
-                radius = coreR,
+                color = coreColor.copy(alpha = if (phase == LivePhase.DISCONNECTED) 0.10f else 0.16f + energy * 0.12f),
+                radius = baseR * 1.32f,
                 center = center
             )
 
-            // 5. Crisp 4-point Gemini sparkle highlight in center when idle/disconnected
-            if (phase == LivePhase.DISCONNECTED || phase == LivePhase.CONNECTING) {
-                val s = coreR * 0.28f
-                val sparkleColor = Color.White.copy(alpha = 0.85f)
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(center.x, center.y - s)
-                    quadraticTo(center.x + s * 0.18f, center.y - s * 0.18f, center.x + s, center.y)
-                    quadraticTo(center.x + s * 0.18f, center.y + s * 0.18f, center.x, center.y + s)
-                    quadraticTo(center.x - s * 0.18f, center.y + s * 0.18f, center.x - s, center.y)
-                    quadraticTo(center.x - s * 0.18f, center.y - s * 0.18f, center.x, center.y - s)
-                    close()
-                }
-                drawPath(path = path, color = sparkleColor)
-            }
+            // Main tactile sphere with soft directional top-left highlight (feels physical!)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (c.isDark) 0.26f else 0.42f),
+                        coreColor,
+                        coreColor.copy(alpha = 0.92f)
+                    ),
+                    center = Offset(center.x - baseR * 0.24f, center.y - baseR * 0.26f),
+                    radius = baseR * 1.35f
+                ),
+                radius = baseR,
+                center = center
+            )
+
+            // Delicate inner crisp ring for craft polish
+            drawCircle(
+                color = Color.White.copy(alpha = 0.16f),
+                radius = baseR - 1.dp.toPx(),
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
         }
     }
 }

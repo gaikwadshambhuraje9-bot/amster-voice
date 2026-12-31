@@ -40,7 +40,7 @@ class SettingsStore(context: Context) {
             modelId = prefs.getString(KEY_MODEL_ID, defaults.modelId) ?: defaults.modelId,
             chatModelId = prefs.getString(KEY_CHAT_MODEL_ID, defaults.chatModelId)
                 ?: defaults.chatModelId,
-            assistantName = "Amshu",
+            assistantName = "Sora",
             voiceName = prefs.getString(KEY_VOICE_NAME, defaults.voiceName) ?: defaults.voiceName,
             systemPersona = prefs.getString(KEY_PERSONA, defaults.systemPersona)
                 ?: defaults.systemPersona,
@@ -73,12 +73,12 @@ class SettingsStore(context: Context) {
             .putString(KEY_API_KEY, settings.apiKey.trim())
             .putString(KEY_MODEL_ID, settings.modelId.trim().ifEmpty { ModelPreset.GEMINI_4_LIVE.modelId })
             .putString(KEY_CHAT_MODEL_ID, settings.chatModelId.trim().ifEmpty { ChatModelPreset.GEMINI_25_FLASH.modelId })
-            .putString(KEY_ASSISTANT_NAME, "Amshu")
+            .putString(KEY_ASSISTANT_NAME, "Sora")
             .putString(KEY_VOICE_NAME, settings.voiceName.trim().ifEmpty { VoicePreset.CHARON.apiName })
             .putString(KEY_PERSONA, settings.systemPersona.trim())
             .putBoolean(KEY_WEB_SEARCH, settings.webSearchEnabled)
             .putBoolean(KEY_WAKE_ENABLED, settings.wakeWordEnabled)
-            .putString(KEY_WAKE_PHRASES, settings.wakePhrases.trim().ifEmpty { "hey amshu, ok amshu, amshu" })
+            .putString(KEY_WAKE_PHRASES, settings.wakePhrases.trim().ifEmpty { "hey sora, ok sora, sora" })
             .putBoolean(KEY_PC_ENABLED, settings.pcBridgeEnabled)
             .putString(KEY_PC_URL, settings.pcBridgeUrl.trim().trimEnd('/'))
             .putString(KEY_PC_TOKEN, settings.pcBridgeToken.trim())

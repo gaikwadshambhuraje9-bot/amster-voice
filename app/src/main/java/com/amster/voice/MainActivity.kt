@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onEndLive = vm::endLiveSession,
                         onMinimizeLive = vm::minimizeLiveOverlay,
+                        onNewChat = vm::startNewConversation,
                         onToggleMute = vm::toggleMute,
                         onToggleDictation = {
                             val hasMic = ContextCompat.checkSelfPermission(
@@ -175,6 +176,7 @@ class MainActivity : ComponentActivity() {
                                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
+                        onToggleSpeakMessage = vm::toggleSpeakMessage,
                         onToggleCamera = {
                             if (uiState.isCameraOpen) {
                                 vm.setCameraOpen(false)

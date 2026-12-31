@@ -31,15 +31,13 @@ class WakeWordListener(
     private var recognizer: SpeechRecognizer? = null
     private var shouldRun = false
     private var consecutiveErrors = 0
-    private var userWakePhrases: List<String> = listOf("hey amshu", "ok amshu", "okay amshu", "amshu")
+    private var userWakePhrases: List<String> = listOf("hey sora", "ok sora", "okay sora", "sora")
 
-    // Phonetic aliases so Google/Samsung/OEM STT reliably recognizes "Amshu"
+    // Phonetic aliases so Google/Samsung/OEM STT reliably recognizes "Sora"
     private val phoneticAmshuAliases = listOf(
-        "hey amshu", "ok amshu", "okay amshu", "hi amshu", "amshu",
-        "hey anshu", "ok anshu", "okay anshu", "hi anshu", "anshu", "anshul",
-        "hey amsu", "ok amsu", "amsu", "am su", "am shoe", "i'm shoe",
-        "hey am shoe", "hey am sue", "am sue", "amsho", "am show",
-        "hey omshu", "omshu", "anshuu", "amshoo", "aanshu"
+        "hey sora", "ok sora", "okay sora", "hi sora", "sora",
+        "hey sara", "ok sara", "okay sara", "sara", "sarah",
+        "hey zora", "ok zora", "zora", "saura", "so ra", "sorah"
     )
 
     fun setWakePhrases(csv: String) {
@@ -61,7 +59,7 @@ class WakeWordListener(
             shouldRun = true
             consecutiveErrors = 0
             onActiveChanged(true)
-            onStatusMessage("Listening for \"Hey Amshu\"…")
+            onStatusMessage("Listening for \"Hey Sora\"…")
             ensureRecognizerAndListen()
         }
     }
@@ -95,7 +93,7 @@ class WakeWordListener(
         sr.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 consecutiveErrors = 0
-                onStatusMessage("Listening for \"Hey Amshu\"…")
+                onStatusMessage("Listening for \"Hey Sora\"…")
             }
 
             override fun onBeginningOfSpeech() {}
